@@ -1,4 +1,19 @@
-import { createClient } from 'npm:@supabase/supabase-js@2.105.0';
+function adminHeaders(): Headers | null {
+  const headers = new Headers({ 'Content-Type': 'application/json' });
+  const configuredKeys = Deno.env.get('SUPABASE_SECRET_KEYS');
+  if (configuredKeys) {
+    const key = JSON.parse(configuredKeys)?.default;
+    if (typeof key === 'string' && key.startsWith('sb_secret_')) {
+      headers.set('apikey', key);
+      return headers;
+    }
+  }
+  const legacy = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  if (!legacy) return null;
+  headers.set('apikey', legacy);
+  headers.set('Authorization', 'Bearer ' + legacy);
+  return headers;
+}
 
 Deno.serve(async request => {
   const origin = request.headers.get('Origin');
@@ -14,12 +29,13 @@ Deno.serve(async request => {
   if (origin && origin !== 'https://eggat.github.io') return json(403, 'unavailable');
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
   if (request.method !== 'POST') return json(405, 'unavailable');
-  if (!request.headers.get('Content-Type')?.toLowerCase().startsWith('application/json') ||
+  const contentType = request.headers.get('Content-Type')?.split(';', 1)[0].trim().toLowerCase();
+  if (contentType !== 'application/json' ||
       Number(request.headers.get('Content-Length')) > 4096 || !request.body) {
     return json(400, 'invalid_input');
   }
   const reader = request.body.getReader();
-  const decoder = new TextDecoder();
+  const decoder = new TextDecoder('utf-8', { fatal: true });
   let input = '';
   let bytes = 0;
   let data;
@@ -46,18 +62,39 @@ Deno.serve(async request => {
       typeof password !== 'string' || !/^[!-~]{8,72}$/.test(password)) {
     return json(400, 'invalid_input');
   }
-  const secret = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-  const url = Deno.env.get('SUPABASE_URL');
-  if (!secret || !url) return json(503, 'unavailable');
-  const client = createClient(url, secret, { auth: { persistSession: false, autoRefreshToken: false } });
-  const quota = await client.rpc('ride_reserve_registration');
-  if (quota.error) return json(503, 'unavailable');
-  if (!quota.data) return json(429, 'registration_limit');
-  const { error } = await client.auth.admin.createUser({
-    email: username + '@accounts.night-ride.invalid',
-    password,
-    email_confirm: true
-  });
-  if (error) return json(400, 'registration_failed');
-  return json(201);
+  try {
+    const base = new URL(Deno.env.get('SUPABASE_URL') || '');
+    const outboundHeaders = adminHeaders();
+    if (base.protocol !== 'https:' || !outboundHeaders) return json(503, 'unavailable');
+
+    const signal = AbortSignal.timeout(8000);
+    const post = (path: string, body: object) => fetch(new URL(path, base), {
+      method: 'POST',
+      headers: outboundHeaders,
+      body: JSON.stringify(body),
+      redirect: 'error',
+      signal
+    });
+    const quota = await post('/rest/v1/rpc/ride_reserve_registration', {});
+    if (!quota.ok) {
+      await quota.body?.cancel();
+      return json(503, 'unavailable');
+    }
+    const allowed = await quota.json();
+    if (allowed === false) return json(429, 'registration_limit');
+    if (allowed !== true) return json(503, 'unavailable');
+
+    const created = await post('/auth/v1/admin/users', {
+      email: username + '@accounts.night-ride.invalid',
+      password,
+      email_confirm: true
+    });
+    await created.body?.cancel();
+    if (created.status === 429) return json(429, 'registration_limit');
+    if ([400, 409, 422].includes(created.status)) return json(400, 'registration_failed');
+    if (!created.ok) return json(503, 'unavailable');
+    return json(201);
+  } catch {
+    return json(503, 'unavailable');
+  }
 });
