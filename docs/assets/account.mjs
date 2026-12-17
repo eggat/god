@@ -1,5 +1,6 @@
 const usernamePattern = /^[a-z0-9_]{4,24}$/;
 const registrationPassword = /^[!-~]{8,72}$/;
+const passwordHint = '新密碼至少 8 字元，只接受英文字母、數字和半形符號';
 
 export function mountAccount(board) {
   const trigger = document.getElementById('account');
@@ -23,7 +24,7 @@ export function mountAccount(board) {
       <input id="account-username" name="username" autocomplete="username" required maxlength="24" autocapitalize="none" spellcheck="false">
       <label for="account-password">密碼</label>
       <input id="account-password" name="password" type="password" autocomplete="current-password" required maxlength="72">
-      <p class="account-register-hint" hidden>使用 4 至 24 個英數字元或底線作為名稱，密碼須為 8 至 72 字元，只接受英文字母、數字及半形符號。請妥善保存密碼，目前無法透過電子郵件重設。</p>
+      <p class="account-register-hint" hidden>${passwordHint}</p>
       <button type="submit" class="primary account-submit">登入</button>
       <button type="button" class="secondary account-toggle">註冊站內帳號</button>
     </form>
@@ -85,8 +86,12 @@ export function mountAccount(board) {
     event.preventDefault();
     const username = form.elements.username.value.trim().toLowerCase();
     const password = form.elements.password.value;
-    if (!usernamePattern.test(username) || (registering && !registrationPassword.test(password))) {
-      status.textContent = registering ? '使用者名稱須為 4 至 24 個英數字元或底線，密碼須為 8 至 72 個英數字元或半形符號。' : '請確認使用者名稱的格式。';
+    if (!usernamePattern.test(username)) {
+      status.textContent = '請確認使用者名稱的格式。';
+      return;
+    }
+    if (registering && !registrationPassword.test(password)) {
+      status.textContent = passwordHint;
       return;
     }
     run(form.querySelector('.account-submit'), async () => {
