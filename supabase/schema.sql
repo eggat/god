@@ -51,6 +51,7 @@ returns uuid language sql stable set search_path = '' as $$
   select u.id from auth.users u
   where u.id = auth.uid() and u.email_confirmed_at is not null
     and not coalesce(u.is_anonymous, false)
+    and (u.banned_until is null or u.banned_until <= now())
 $$;
 revoke all on function ride_private.current_member() from public, anon, authenticated;
 
