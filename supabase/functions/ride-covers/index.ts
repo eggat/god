@@ -31,6 +31,28 @@ function htmlTitle(raw: string | undefined): string {
   }));
 }
 
+function metadata(html: string, property: string): string {
+  for (const tag of html.matchAll(/<meta\b[^>]*>/gi)) {
+    const attributes = Object.fromEntries(
+      Array.from(tag[0].matchAll(/\b([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g),
+        ([, name, double, single]) => [name.toLowerCase(), double ?? single])
+    );
+    if (attributes.property?.toLowerCase() === property) return attributes.content || '';
+  }
+  return '';
+}
+
+function jmTitle(html: string, code: string): string {
+  const heading = html.match(/<h[1-6]\b[^>]*\bid=["']book-name["'][^>]*>([\s\S]*?)<\/h[1-6]>/i)?.[1];
+  const title = htmlTitle(heading?.replace(/<[^>]*>/g, ''));
+  if (title) return title;
+
+  // Require matching work metadata before using an Open Graph title.
+  const page = metadata(html, 'og:url');
+  if (page !== 'https://18comic.vip/album/' + code && page !== 'https://18comic.vip/album/' + code + '/') return '';
+  return htmlTitle(metadata(html, 'og:title'));
+}
+
 async function readArtwork(site: Site, code: string, response: Response): Promise<Artwork | null> {
   const type = response.headers.get('content-type')?.toLowerCase();
   if (site === 'nhentai' || site === 'pixiv') {
@@ -58,8 +80,7 @@ async function readArtwork(site: Site, code: string, response: Response): Promis
     return null;
   }
   if (site === 'jmcomic') {
-    const title = htmlTitle(html.match(/\bid=["']book-name["'][^>]*>([^<]+)/i)?.[1]);
-    return { title, covers: [] };
+    return { title: jmTitle(html, code), covers: [] };
   }
 
   const image = html.match(/<div\b[^>]*\bclass=["'][^"']*\buwthumb\b[^"']*["'][^>]*>\s*(<img\b[^>]*>)/i)?.[1];

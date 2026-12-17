@@ -5,11 +5,13 @@ revoke all on schema ride_private from public, anon, authenticated;
 create table if not exists ride_private.recommendations (
   id integer generated always as identity primary key,
   site text not null check (site in ('nhentai', 'wnacg', 'jmcomic', 'pixiv')),
-  code text not null check (code ~ '^[1-9][0-9]{0,11}$'),
-  unique (site, code)
+  code text not null check (code ~ '^[1-9][0-9]{0,11}$')
 );
 alter table ride_private.recommendations add column if not exists title text;
 alter table ride_private.recommendations add column if not exists removed_at timestamptz;
+create unique index if not exists ride_active_recommendation
+  on ride_private.recommendations (site, code) where removed_at is null;
+alter table ride_private.recommendations drop constraint if exists recommendations_site_code_key;
 create index if not exists ride_recommendations_site_id on ride_private.recommendations (site, id desc);
 
 create table if not exists ride_private.votes (
@@ -113,14 +115,20 @@ begin
   end if;
   if not ride_private.reserve_write(member, 'add', 12) then return 'rate_limited'; end if;
   insert into ride_private.recommendations (site, code, title)
-    values (p_site, p_code, nullif(left(btrim(p_title), 200), ''))
-    on conflict (site, code) do nothing;
+    values (p_site, p_code, nullif(left(btrim(regexp_replace(p_title, U&'[[:cntrl:]\202A-\202E\2066-\2069]', ' ', 'g')), 200), ''))
+    on conflict (site, code) where removed_at is null do nothing;
   if found then return 'added'; end if;
-  if exists (select 1 from ride_private.recommendations where site = p_site and code = p_code and removed_at is not null)
-    then return 'removed'; end if;
   return 'duplicate';
 end
 $$;
+
+create or replace function public.ride_jm_title(p_code text)
+returns text language sql stable security definer set search_path = '' as $$
+  select title from ride_private.recommendations
+  where site = 'jmcomic' and code = p_code and removed_at is null
+$$;
+revoke all on function public.ride_jm_title(text) from public, anon, authenticated;
+grant execute on function public.ride_jm_title(text) to anon, authenticated;
 
 create or replace function public.ride_vote(p_id integer)
 returns text language plpgsql security definer set search_path = '' as $$

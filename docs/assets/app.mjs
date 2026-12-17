@@ -1,6 +1,6 @@
 import { platforms, resolveCode, getArtwork } from './locations.mjs?v=20261218-2';
-import { connectBoard, pageSize } from './board.mjs?v=20261218-4';
-import { mountAccount } from './account.mjs?v=20261218';
+import { connectBoard, pageSize } from './board.mjs?v=20261218-6';
+import { mountAccount } from './account.mjs?v=20261218-6';
 
 const byId = id => document.getElementById(id);
 const cards = byId('cards');
@@ -89,7 +89,11 @@ function artworkCard(result, className, fallbackTitle = '') {
   cover.loadArtwork = async () => {
     const artwork = await getArtwork(result.site, result.code);
     if (!container.isConnected) return;
-    title.textContent = artwork.title || fallbackTitle || '作品標題暫無';
+    if (artwork.title) title.textContent = artwork.title;
+    else if (!fallbackTitle && result.site === 'jmcomic' && board?.jmTitle) {
+      const communityTitle = await board.jmTitle(result.code).catch(() => '');
+      if (communityTitle) title.textContent = communityTitle;
+    }
     if (!artwork.covers.length) return;
     const image = new Image();
     image.alt = '';
@@ -246,7 +250,7 @@ addForm.addEventListener('submit', async event => {
       return;
     }
     if (added !== 'added') {
-      status.textContent = added === 'removed' ? '這個車號先前已下架。' : '這個平台的車號已經在推薦區。';
+      status.textContent = '這個平台的車號已經在推薦區。';
       return;
     }
     addDialog.close();

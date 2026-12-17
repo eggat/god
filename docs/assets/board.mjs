@@ -25,9 +25,9 @@ export async function connectBoard() {
       mode: 'cloud',
       admin,
       account: localName || user?.user_metadata?.user_name || (user ? '已登入' : ''),
-      async signIn(provider = 'github') {
+      async signIn() {
         const requested = await client.auth.signInWithOAuth({
-          provider,
+          provider: 'github',
           options: { redirectTo: new URL('.', location.href).href }
         });
         if (requested.error) throw requested.error;
@@ -45,17 +45,12 @@ export async function connectBoard() {
         if (response.status === 429) throw new Error('目前已達註冊上限，請稍後再試。');
         if (!response.ok) throw new Error('註冊未完成，請換一個使用者名稱或稍後再試。');
       },
-      async googleEnabled() {
-        const response = await fetch(new URL('/auth/v1/settings', supabaseUrl), {
-          headers: { apikey: supabasePublishableKey }
-        });
-        return response.ok && (await response.json()).external?.google === true;
-      },
       async signOut() {
         const { error } = await client.auth.signOut({ scope: 'local' });
         if (error) throw error;
       },
       list: (site, before) => rpc('ride_list', { p_site: site, p_before: before, p_limit: pageSize + 1 }),
+      jmTitle: code => rpc('ride_jm_title', { p_code: code }),
       add: (site, code, title) => rpc('ride_add', { p_site: site, p_code: code, p_title: title || null }),
       remove: id => rpc('ride_remove', { p_id: id }),
       vote: id => rpc('ride_vote', { p_id: id })

@@ -43,7 +43,7 @@ Deno.serve(async request => {
   const username = data?.username;
   const password = data?.password;
   if (typeof username !== 'string' || !/^[a-z0-9_]{4,24}$/.test(username) ||
-      typeof password !== 'string' || password.length < 12 || new TextEncoder().encode(password).length > 72) {
+      typeof password !== 'string' || !/^[!-~]{8,72}$/.test(password)) {
     return json(400, 'invalid_input');
   }
   const secret = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
