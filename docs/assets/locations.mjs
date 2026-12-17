@@ -1,28 +1,22 @@
+import { supabaseUrl } from './config.mjs';
+
 export const platforms = {
   nhentai: {
     label: 'N 站 · nhentai',
     url: code => 'https://nhentai.net/g/' + code + '/',
-    covers: code => [snapshot('https://nhentai.net/g/' + code + '/')]
+    covers: code => sourceCovers('nhentai', code)
   },
   wnacg: {
     label: 'W 站 · Wnacg',
     url: code => 'https://www.wnacg.com/photos-slide-aid-' + code + '.html',
-    covers: code => {
-      const path = code.slice(-6, -2) + '/' + code.slice(-2);
-      return [
-        ...['img5', 'img4'].flatMap(host =>
-          ['0001.webp', '001.webp', '0001.jpg', '001.jpg', '01.webp', '01.jpg'].map(
-            file => 'https://' + host + '.qy0.ru/data/' + path + '/' + file
-          )
-        ),
-        snapshot('https://www.wnacg.com/photos-slide-aid-' + code + '.html')
-      ];
-    }
+    covers: code => sourceCovers('wnacg', code)
   },
   jmcomic: {
     label: 'JM · 禁漫',
     url: code => 'https://18comic.vip/photo/' + code,
-    covers: code => ['https://cdn-msp.jmcomic.me/media/albums/' + code + '.jpg']
+    covers: code => ['cdn-msp', 'cdn-msp3'].map(
+      host => 'https://' + host + '.18comic.vip/media/albums/' + code + '.jpg'
+    )
   },
   pixiv: {
     label: 'P 站 · Pixiv',
@@ -31,8 +25,14 @@ export const platforms = {
   }
 };
 
-function snapshot(url) {
-  return 'https://image.thum.io/get/width/440/crop/520/noanimate/' + url;
+async function sourceCovers(site, code) {
+  if (!supabaseUrl) return [];
+  const request = new URL('/functions/v1/ride-covers', supabaseUrl);
+  request.search = new URLSearchParams({ site, code });
+  const response = await fetch(request, { signal: AbortSignal.timeout(8000) });
+  if (!response.ok) return [];
+  const { covers } = await response.json();
+  return covers;
 }
 
 const prefixes = new Map([

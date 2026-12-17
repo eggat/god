@@ -17,6 +17,21 @@ let hasMore = false;
 let revision = 0;
 let toastTimer;
 
+const previewJobs = new WeakMap();
+const previewObserver = new IntersectionObserver(entries => {
+  for (const { target, isIntersecting } of entries) {
+    if (!isIntersecting) continue;
+    previewObserver.unobserve(target);
+    previewJobs.get(target)?.();
+    previewJobs.delete(target);
+  }
+}, { rootMargin: '200px' });
+
+function replaceCards(...nodes) {
+  for (const cover of cards.querySelectorAll('.cover')) previewObserver.unobserve(cover);
+  cards.replaceChildren(...nodes);
+}
+
 for (const id of ['lookup-site', 'add-site', 'filter']) {
   const select = byId(id);
   select.add(new Option(id === 'filter' ? '所有平台' : '自動判斷', id === 'filter' ? '' : 'auto'));
@@ -80,8 +95,15 @@ function externalLink(url, label) {
   return link;
 }
 
-function thumbnail(link, urls, label) {
-  if (!urls.length) return;
+async function thumbnail(link, getUrls, label) {
+  let urls;
+  try {
+    urls = await getUrls();
+  } catch {
+    // Keep the linked cover placeholder when the source can't be read.
+    return;
+  }
+  if (!link.isConnected || !Array.isArray(urls) || !urls.length) return;
   const image = new Image();
   let index = 0;
   image.alt = label + '作品縮圖';
@@ -110,7 +132,8 @@ function cardFor(row) {
   cover.className = 'cover';
   cover.setAttribute('aria-label', '開啟 ' + platform.label + ' ' + row.code);
   cover.append(make('span', '', '縮圖暫無 · #' + row.code));
-  thumbnail(cover, platform.covers(row.code), platform.label + ' ' + row.code);
+  previewJobs.set(cover, () => thumbnail(cover, () => platform.covers(row.code), platform.label + ' ' + row.code));
+  previewObserver.observe(cover);
   const body = make('div', 'card-body');
   const actions = make('div', 'card-actions');
   const vote = make('button', 'secondary', (row.voted ? '已投票 ' : '不推薦 ') + row.votes + '/3');
@@ -147,7 +170,7 @@ function showEmpty(title, hint) {
   lines.append(make('strong', '', title));
   if (hint) lines.append(make('p', '', hint));
   wrapper.append(lines);
-  cards.replaceChildren(wrapper);
+  replaceCards(wrapper);
 }
 
 async function refresh(append = false) {
