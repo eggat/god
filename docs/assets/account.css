@@ -1,0 +1,9 @@
+.account-dialog { width: min(28rem, calc(100% - 24px)); }
+.account-dialog .account-form,
+.account-dialog .account-member,
+.account-dialog .account-providers { display: grid; gap: .75rem; }
+.account-dialog label { font-size: .9rem; font-weight: 600; }
+.account-dialog .account-providers { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--edge); }
+.account-register-hint, .account-member p { font-size: .9rem; }
+.account-register-hint { color: var(--muted); }
+.account-dialog .form-status { margin-top: .75rem; }

@@ -4,25 +4,72 @@ const allowedOrigins = new Set([
   'http://localhost:8787'
 ]);
 
-async function nhentaiCovers(response: Response): Promise<string[]> {
-  if (!response.headers.get('content-type')?.startsWith('application/json')) return [];
-  const gallery = await response.json();
-  const path = gallery.thumbnail?.path ?? gallery.cover?.path;
-  if (typeof path !== 'string' || !/^galleries\/[0-9]+\/(?:thumb|cover)\.(?:jpe?g|png|webp|gif|avif)(?:\.(?:webp|avif))?$/i.test(path)) {
-    return [];
-  }
-  return ['t1', 't2', 't3'].map(host => 'https://' + host + '.nhentai.net/' + path);
+const sources = {
+  nhentai: (code: string) => 'https://nhentai.net/api/v2/galleries/' + code,
+  wnacg: (code: string) => 'https://www.wnacg.com/photos-index-aid-' + code + '.html',
+  jmcomic: (code: string) => 'https://18comic.vip/album/' + code,
+  pixiv: (code: string) => 'https://www.pixiv.net/ajax/illust/' + code + '?lang=zh-tw'
+};
+
+type Site = keyof typeof sources;
+type Artwork = { title: string; covers: string[] };
+
+function cleanTitle(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, ' ')
+    .replace(/\s+/g, ' ').trim().slice(0, 320);
 }
 
-async function wnacgCovers(response: Response): Promise<string[]> {
-  if (!response.headers.get('content-type')?.startsWith('text/html')) return [];
+function htmlTitle(raw: string | undefined): string {
+  if (!raw) return '';
+  const entities: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+  return cleanTitle(raw.replace(/&(amp|lt|gt|quot|apos|nbsp|#\d{1,7}|#x[\da-f]{1,6});/gi, (_, token: string) => {
+    if (!token.startsWith('#')) return entities[token.toLowerCase()];
+    const hexadecimal = token[1].toLowerCase() === 'x';
+    const code = hexadecimal ? parseInt(token.slice(2), 16) : Number(token.slice(1));
+    return code <= 0x10ffff ? String.fromCodePoint(code) : '';
+  }));
+}
+
+async function readArtwork(site: Site, code: string, response: Response): Promise<Artwork | null> {
+  const type = response.headers.get('content-type')?.toLowerCase();
+  if (site === 'nhentai' || site === 'pixiv') {
+    if (!type?.startsWith('application/json')) return null;
+    const data = await response.json();
+    if (site === 'pixiv') {
+      if (data.error || String(data.body?.id) !== code) return null;
+      // Pixiv and JM use predictable cover links in the browser.
+      return { title: cleanTitle(data.body.title), covers: [] };
+    }
+
+    if (String(data.id) !== code) return null;
+    const names = data.title;
+    const title = cleanTitle(names?.pretty) || cleanTitle(names?.japanese) || cleanTitle(names?.english);
+    const path = data.thumbnail?.path ?? data.cover?.path;
+    const valid = typeof path === 'string' &&
+      /^galleries\/[0-9]+\/(?:thumb|cover)\.(?:jpe?g|png|webp|gif|avif)(?:\.(?:webp|avif))?$/i.test(path);
+    const covers = valid ? ['t1', 't2', 't3'].map(host => 'https://' + host + '.nhentai.net/' + path) : [];
+    return { title, covers };
+  }
+
+  if (!type?.startsWith('text/html')) return null;
   const html = await response.text();
-  const cover = html.match(/<div\b[^>]*\bclass=["'][^"']*\buwthumb\b[^"']*["'][^>]*>\s*<img\b[^>]*\bsrc=["']([^"']+)["']/i)?.[1];
-  if (!cover) return [];
+  if (/<title>\s*Just a moment|\/cdn-cgi\/challenge-platform\/.*?orchestrate|window\._cf_chl_opt/i.test(html)) {
+    return null;
+  }
+  if (site === 'jmcomic') {
+    const title = htmlTitle(html.match(/\bid=["']book-name["'][^>]*>([^<]+)/i)?.[1]);
+    return { title, covers: [] };
+  }
+
+  const image = html.match(/<div\b[^>]*\bclass=["'][^"']*\buwthumb\b[^"']*["'][^>]*>\s*(<img\b[^>]*>)/i)?.[1];
+  if (!image) return null;
+  const title = htmlTitle(html.match(/<h2\b[^>]*>([^<]+)<\/h2>/i)?.[1] ?? image.match(/\balt=["']([^"']+)/i)?.[1]);
+  const cover = image.match(/\bsrc=["']([^"']+)["']/i)?.[1] || '';
   // Wnacg publishes both two-slash and four-slash protocol-relative URLs.
   const normalized = cover.replace(/^\/{2,}/, 'https://');
-  if (!/^https:\/\/t[0-9]{1,2}\.qy0\.ru\/data\/t\/[0-9]+\/[0-9]+\/[0-9]+\.(?:jpg|jpeg|webp|png|gif)$/i.test(normalized)) return [];
-  return [normalized];
+  const valid = /^https:\/\/t[0-9]{1,2}\.qy0\.ru\/data\/t\/[0-9]+\/[0-9]+\/[0-9]+\.(?:jpg|jpeg|webp|png|gif)$/i.test(normalized);
+  return { title, covers: valid ? [normalized] : [] };
 }
 
 Deno.serve(async request => {
@@ -36,33 +83,29 @@ Deno.serve(async request => {
   if (origin && !allowedOrigins.has(origin)) return new Response(null, { status: 403, headers });
   if (origin) headers.set('Access-Control-Allow-Origin', origin);
 
-  function send(covers: string[], status = 200) {
-    if (covers.length) headers.set('Cache-Control', 'public, max-age=86400');
-    else if (status === 404) headers.set('Cache-Control', 'public, max-age=300');
-    return new Response(JSON.stringify({ covers }), { status, headers });
+  function send(status: number, artwork?: Artwork) {
+    if (status === 200) headers.set('Cache-Control', 'private, max-age=86400');
+    if (status === 404) headers.set('Cache-Control', 'private, max-age=300');
+    return new Response(JSON.stringify(artwork ?? { title: '', covers: [] }), { status, headers });
   }
 
   if (request.method !== 'GET') {
     headers.set('Allow', 'GET');
-    return send([], 405);
+    return send(405);
   }
 
   const { searchParams } = new URL(request.url);
-  const site = searchParams.get('site');
+  const site = searchParams.get('site') as Site | null;
   const code = searchParams.get('code') ?? '';
-  if (!/^[1-9][0-9]{0,11}$/.test(code) || (site !== 'nhentai' && site !== 'wnacg')) return send([], 400);
-
-  const source = site === 'nhentai'
-    ? 'https://nhentai.net/api/v2/galleries/' + code
-    : 'https://www.wnacg.com/photos-index-aid-' + code + '.html';
+  if (!site || !Object.hasOwn(sources, site) || !/^[1-9][0-9]{0,11}$/.test(code)) return send(400);
 
   try {
-    const response = await fetch(source, { redirect: 'error', signal: AbortSignal.timeout(6000) });
-    if (response.status === 404) return send([], 404);
-    if (!response.ok || response.headers.get('cf-mitigated') === 'challenge') return send([], 502);
-    const covers = await (site === 'nhentai' ? nhentaiCovers(response) : wnacgCovers(response));
-    return covers.length ? send(covers) : send([], 502);
+    const response = await fetch(sources[site](code), { redirect: 'error', signal: AbortSignal.timeout(5000) });
+    if (response.status === 404) return send(404);
+    if (!response.ok || response.headers.get('cf-mitigated') === 'challenge') return send(502);
+    const artwork = await readArtwork(site, code, response);
+    return artwork && (artwork.title || artwork.covers.length) ? send(200, artwork) : send(502);
   } catch {
-    return send([], 502);
+    return send(502);
   }
 });

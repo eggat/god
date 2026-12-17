@@ -78,8 +78,9 @@ const files = new Map([
   ['/', ['index.html', 'text/html']],
   ['/index.html', ['index.html', 'text/html']],
   ['/assets/styles.css', ['assets/styles.css', 'text/css']],
+  ['/assets/account.css', ['assets/account.css', 'text/css']],
   ['/assets/favicon.svg', ['assets/favicon.svg', 'image/svg+xml']],
-  ...['theme.js', 'app.mjs', 'board.mjs', 'locations.mjs', 'config.mjs'].map(path =>
+  ...['theme.js', 'app.mjs', 'board.mjs', 'locations.mjs', 'config.mjs', 'account.mjs'].map(path =>
     ['/assets/' + path, ['assets/' + path, 'text/javascript']]
   )
 ]);

@@ -1,7 +1,7 @@
 try {
-  const savedTheme = localStorage.getItem('ride-theme');
-  document.documentElement.dataset.theme = savedTheme === 'light' ? 'light' :
-    savedTheme === 'dark' || matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  if (localStorage.getItem('ride-theme') === 'light') {
+    document.documentElement.dataset.theme = 'light';
+  }
 } catch {
-  // The default theme is available when browser storage is disabled.
+  // Use the default dark theme when browser storage is disabled.
 }

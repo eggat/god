@@ -1,36 +1,20 @@
-import { platforms, resolveCode } from './locations.mjs';
+import { platforms, resolveCode, getArtwork } from './locations.mjs';
 import { connectBoard, pageSize } from './board.mjs';
+import { mountAccount } from './account.mjs';
 
 const byId = id => document.getElementById(id);
-const theme = byId('theme');
-const dialog = byId('add-dialog');
-const addForm = byId('add-form');
 const cards = byId('cards');
-const boardStatus = byId('board-status');
-const account = byId('account');
-const demoAccount = byId('demo-account');
 const filter = byId('filter');
 const more = byId('more');
+const addDialog = byId('add-dialog');
+const addForm = byId('add-form');
+const removeDialog = byId('remove-dialog');
 let board;
 let rows = [];
-let hasMore = false;
 let revision = 0;
+let lookupRevision = 0;
+let removeId;
 let toastTimer;
-
-const previewJobs = new WeakMap();
-const previewObserver = new IntersectionObserver(entries => {
-  for (const { target, isIntersecting } of entries) {
-    if (!isIntersecting) continue;
-    previewObserver.unobserve(target);
-    previewJobs.get(target)?.();
-    previewJobs.delete(target);
-  }
-}, { rootMargin: '200px' });
-
-function replaceCards(...nodes) {
-  for (const cover of cards.querySelectorAll('.cover')) previewObserver.unobserve(cover);
-  cards.replaceChildren(...nodes);
-}
 
 for (const id of ['lookup-site', 'add-site', 'filter']) {
   const select = byId(id);
@@ -38,39 +22,40 @@ for (const id of ['lookup-site', 'add-site', 'filter']) {
   for (const [site, platform] of Object.entries(platforms)) select.add(new Option(platform.label, site));
 }
 
-function updateThemeButton() {
-  const isDark = document.documentElement.dataset.theme === 'dark';
-  const label = isDark ? '切換為淺色模式' : '切換為深色模式';
-  theme.firstElementChild.textContent = isDark ? '☀' : '☾';
-  theme.setAttribute('aria-label', label);
-  theme.title = label;
+const themeButton = byId('theme');
+function updateTheme() {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  themeButton.title = dark ? '切換為淺色模式' : '切換為深色模式';
+  themeButton.setAttribute('aria-label', themeButton.title);
+  themeButton.firstElementChild.textContent = dark ? '☀' : '☾';
+}
+updateTheme();
+themeButton.addEventListener('click', () => {
+  const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = theme;
+  try { localStorage.setItem('ride-theme', theme); } catch { /* Use the new theme for this page. */ }
+  updateTheme();
+});
+
+function element(tag, className, content) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (content) node.textContent = content;
+  return node;
 }
 
-updateThemeButton();
-theme.addEventListener('click', () => {
-  const value = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-  document.documentElement.dataset.theme = value;
-  try { localStorage.setItem('ride-theme', value); } catch { /* Keep theme for this page. */ }
-  updateThemeButton();
-});
+function link(url, label) {
+  const anchor = element('a', '', label);
+  anchor.href = url;
+  anchor.target = '_blank';
+  anchor.rel = 'noopener noreferrer';
+  return anchor;
+}
 
 function formCode(form) {
   const fields = new FormData(form);
   return resolveCode(fields.get('code'), fields.get('site'));
 }
-
-byId('lookup').addEventListener('submit', event => {
-  event.preventDefault();
-  const output = byId('lookup-status');
-  try {
-    const result = formCode(event.currentTarget);
-    const link = externalLink(result.url, '直接開啟 ↗');
-    output.replaceChildren('前往 ' + platforms[result.site].label + ' · ' + result.code + '　', link);
-    window.open(result.url, '_blank', 'noopener,noreferrer');
-  } catch (error) {
-    output.textContent = error.message;
-  }
-});
 
 function notify(message) {
   const toast = byId('toast');
@@ -80,76 +65,90 @@ function notify(message) {
   toastTimer = setTimeout(() => { toast.hidden = true; }, 4500);
 }
 
-function make(tag, className, content) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (content) node.textContent = content;
-  return node;
-}
-
-function externalLink(url, label) {
-  const link = make('a', '', label);
-  link.href = url;
-  link.target = '_blank';
-  link.rel = 'noopener noreferrer';
-  return link;
-}
-
-async function thumbnail(link, getUrls, label) {
-  let urls;
-  try {
-    urls = await getUrls();
-  } catch {
-    // Keep the linked cover placeholder when the source can't be read.
-    return;
+const observer = new IntersectionObserver(entries => {
+  for (const entry of entries) {
+    if (!entry.isIntersecting) continue;
+    observer.unobserve(entry.target);
+    entry.target.loadArtwork();
   }
-  if (!link.isConnected || !Array.isArray(urls) || !urls.length) return;
-  const image = new Image();
-  let index = 0;
-  image.alt = label + '作品縮圖';
-  image.loading = 'lazy';
-  image.decoding = 'async';
-  image.referrerPolicy = 'no-referrer';
-  image.style.visibility = 'hidden';
-  image.addEventListener('load', () => {
-    image.style.visibility = 'visible';
-    link.firstElementChild.hidden = true;
-  });
-  image.addEventListener('error', () => {
-    index++;
-    if (index < urls.length) image.src = urls[index];
-    else image.remove();
-  });
-  image.src = urls[0];
-  link.append(image);
+}, { rootMargin: '200px' });
+
+function artworkCard(result, className, fallbackTitle = '') {
+  const container = element('article', className);
+  const meta = platforms[result.site].label + ' · #' + result.code;
+  const cover = link(result.url, '');
+  cover.className = 'cover';
+  cover.setAttribute('aria-label', '開啟 ' + meta);
+  const placeholder = element('span', '', '縮圖暫無');
+  cover.append(placeholder);
+  const title = element('h3', '', fallbackTitle || '作品標題暫無');
+  const body = element('div', className === 'card' ? 'card-body' : '');
+  body.append(element('p', 'platform-name', meta), title);
+  container.append(cover, body);
+
+  cover.loadArtwork = async () => {
+    const artwork = await getArtwork(result.site, result.code);
+    if (!container.isConnected) return;
+    title.textContent = artwork.title || fallbackTitle || '作品標題暫無';
+    if (!artwork.covers.length) return;
+    const image = new Image();
+    image.alt = '';
+    image.decoding = 'async';
+    image.referrerPolicy = 'no-referrer';
+    let index = 0;
+    image.addEventListener('load', () => { placeholder.hidden = true; image.hidden = false; });
+    image.addEventListener('error', () => {
+      if (++index < artwork.covers.length) image.src = artwork.covers[index];
+      else image.remove();
+    });
+    image.hidden = true;
+    cover.append(image);
+    image.src = artwork.covers[0];
+  };
+  return { container, cover, body, title };
 }
 
-function cardFor(row) {
-  const platform = platforms[row.site];
-  const url = platform.url(row.code);
-  const card = make('article', 'card');
-  const cover = externalLink(url, '');
-  cover.className = 'cover';
-  cover.setAttribute('aria-label', '開啟 ' + platform.label + ' ' + row.code);
-  cover.append(make('span', '', '縮圖暫無 · #' + row.code));
-  previewJobs.set(cover, () => thumbnail(cover, () => platform.covers(row.code), platform.label + ' ' + row.code));
-  previewObserver.observe(cover);
-  const body = make('div', 'card-body');
-  const actions = make('div', 'card-actions');
-  const vote = make('button', 'secondary', (row.voted ? '已投票 ' : '不推薦 ') + row.votes + '/3');
-  vote.type = 'button';
+const lookup = byId('lookup');
+lookup.addEventListener('submit', event => {
+  event.preventDefault();
+  const output = byId('lookup-result');
+  const status = byId('lookup-status');
+  const current = ++lookupRevision;
+  status.textContent = '';
+  output.replaceChildren();
+  try {
+    const result = formCode(lookup);
+    const card = artworkCard(result, 'lookup-card');
+    card.body.append(link(result.url, '開啟作品 ↗'));
+    output.append(card.container);
+    status.textContent = '正在查詢作品資料…';
+    card.cover.loadArtwork().finally(() => { if (current === lookupRevision) status.textContent = ''; });
+  } catch (error) {
+    status.textContent = error.message;
+  }
+});
+
+function requireAccount() {
+  if (board?.account) return true;
+  if (board?.mode === 'cloud') byId('account').click();
+  else notify('推薦服務尚未連線。');
+  return false;
+}
+
+function recommendation(row) {
+  const result = { ...row, url: platforms[row.site].url(row.code) };
+  const card = artworkCard(result, 'card', row.title);
+  observer.observe(card.cover);
+  const actions = element('div', 'card-actions');
+  const vote = element('button', 'secondary', (row.voted ? '已投票 ' : '不推薦 ') + row.votes + '/3');
   vote.disabled = row.voted;
   vote.addEventListener('click', async () => {
-    if (!board.account) {
-      notify('請先登入 GitHub 再投票。');
-      account.focus();
-      return;
-    }
+    if (!requireAccount()) return;
     vote.disabled = true;
     try {
       const result = await board.vote(row.id);
-      notify(result === 'removed' ? '這筆推薦已下架。' : result === 'missing' ?
-        '這筆推薦已不在清單中。' : result === 'duplicate' ? '你已投過這筆推薦。' : '已送出不推薦。');
+      notify(result === 'removed' ? '推薦已下架。' : result === 'missing' ? '這筆推薦已下架。' :
+        result === 'duplicate' ? '你已投過這筆推薦。' : '已送出不推薦。');
       await refresh();
     } catch {
       notify('投票失敗，請稍後再試。');
@@ -157,20 +156,24 @@ function cardFor(row) {
       if (vote.isConnected) vote.disabled = false;
     }
   });
-  actions.append(externalLink(url, '開啟作品 ↗'), vote);
-  body.append(make('p', 'platform-name', platform.label), make('h3', '', '#' + row.code),
-    make('p', 'card-address', new URL(url).hostname), actions);
-  card.append(cover, body);
-  return card;
+  actions.append(link(result.url, '開啟 ↗'), vote);
+  if (board.admin) {
+    const remove = element('button', 'secondary', '直接下架');
+    remove.addEventListener('click', () => {
+      removeId = row.id;
+      byId('remove-description').textContent = card.title.textContent + ' · #' + row.code;
+      byId('remove-status').textContent = '';
+      removeDialog.showModal();
+    });
+    actions.append(remove);
+  }
+  card.body.append(actions);
+  return card.container;
 }
 
-function showEmpty(title, hint) {
-  const wrapper = make('div', 'empty');
-  const lines = make('div');
-  lines.append(make('strong', '', title));
-  if (hint) lines.append(make('p', '', hint));
-  wrapper.append(lines);
-  replaceCards(wrapper);
+function clearCards() {
+  for (const cover of cards.querySelectorAll('.cover')) observer.unobserve(cover);
+  cards.replaceChildren();
 }
 
 async function refresh(append = false) {
@@ -178,49 +181,39 @@ async function refresh(append = false) {
   const request = ++revision;
   more.disabled = true;
   try {
-    const incoming = await board.list(filter.value || null, append ? rows.at(-1)?.id : null);
+    const result = await board.list(filter.value || null, append ? rows.at(-1)?.id : null);
     if (request !== revision) return;
-    hasMore = incoming.length > pageSize;
-    const next = incoming.slice(0, pageSize);
+    const next = result.slice(0, pageSize);
+    if (!append) clearCards();
     rows = append ? [...rows, ...next] : next;
-    if (rows.length) {
-      if (append) cards.append(...next.map(cardFor));
-      else cards.replaceChildren(...rows.map(cardFor));
-    } else {
-      showEmpty('目前沒有推薦', filter.value ? '可以切換平台，或新增一筆推薦。' : '按右上的 ＋ 新增第一筆推薦。');
-    }
-    byId('count').textContent = rows.length + ' 筆' + (hasMore ? '以上' : '');
-    boardStatus.textContent = board.mode === 'local' ? '本機測試模式 · 使用右上角切換測試帳號。' : '';
+    cards.append(...next.map(recommendation));
+    if (!rows.length) cards.append(element('p', 'empty', '目前沒有推薦。'));
+    more.hidden = result.length <= pageSize;
+    byId('count').textContent = rows.length + ' 筆';
+    byId('board-status').textContent = board.mode === 'local' ? '本機測試模式' : '';
   } catch {
-    if (request !== revision) return;
-    boardStatus.textContent = '推薦載入失敗，請重新整理頁面再試。';
+    if (request === revision) byId('board-status').textContent = '推薦載入失敗，請稍後重試。';
   } finally {
-    if (request === revision) {
-      more.disabled = false;
-      more.hidden = !hasMore;
-    }
+    if (request === revision) more.disabled = false;
   }
 }
 
 byId('add').addEventListener('click', () => {
-  if (!board?.add) {
-    notify('推薦服務尚未連線。');
-    return;
-  }
-  if (!board.account) {
-    notify('請先登入 GitHub 再新增推薦。');
-    account.focus();
-    return;
-  }
+  if (!requireAccount()) return;
   addForm.reset();
   byId('add-code').value = byId('lookup-code').value;
   byId('add-site').value = byId('lookup-site').value;
   byId('add-status').textContent = '';
-  dialog.showModal();
+  addDialog.showModal();
   byId('add-code').focus();
 });
-
-byId('close-dialog').addEventListener('click', () => dialog.close());
+byId('add-preview').append(element('label', '', '作品標題（來源未提供時選填）'));
+byId('add-preview').firstElementChild.htmlFor = 'add-title';
+const titleInput = element('input', '');
+titleInput.id = 'add-title';
+titleInput.maxLength = 200;
+byId('add-preview').append(titleInput);
+byId('close-dialog').addEventListener('click', () => addDialog.close());
 addForm.addEventListener('submit', async event => {
   event.preventDefault();
   const status = byId('add-status');
@@ -232,12 +225,12 @@ addForm.addEventListener('submit', async event => {
   }
   save.disabled = true;
   try {
-    const added = await board.add(result.site, result.code);
-    if (added === 'duplicate') {
-      status.textContent = '這個平台的車號已經在推薦區。';
+    const added = await board.add(result.site, result.code, titleInput.value.trim());
+    if (added !== 'added') {
+      status.textContent = added === 'removed' ? '這個車號先前已下架。' : '這個平台的車號已經在推薦區。';
       return;
     }
-    dialog.close();
+    addDialog.close();
     filter.value = '';
     notify('已加入推薦。');
     await refresh();
@@ -248,47 +241,46 @@ addForm.addEventListener('submit', async event => {
   }
 });
 
-filter.addEventListener('change', () => refresh());
-more.addEventListener('click', () => refresh(true));
-demoAccount.addEventListener('change', () => {
-  board.setAccount(demoAccount.value);
-  refresh();
-});
-account.addEventListener('click', async () => {
-  account.disabled = true;
+byId('cancel-remove').addEventListener('click', () => removeDialog.close());
+byId('remove-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const button = byId('confirm-remove');
+  button.disabled = true;
   try {
-    if (board.account) {
-      await board.signOut();
-      location.reload();
-    } else await board.signIn();
+    const result = await board.remove(removeId);
+    removeDialog.close();
+    notify(result === 'removed' ? '推薦已下架。' : '這筆推薦已下架。');
+    await refresh();
   } catch {
-    notify('登入狀態更新失敗，請稍後再試。');
+    byId('remove-status').textContent = '下架失敗，請確認管理員登入。';
   } finally {
-    account.disabled = false;
+    button.disabled = false;
   }
 });
 
-showEmpty('正在載入推薦');
+filter.addEventListener('change', () => refresh());
+more.addEventListener('click', () => refresh(true));
+const demo = byId('demo-account');
+demo.addEventListener('change', () => { board.setAccount(demo.value); refresh(); });
+
+byId('board-status').textContent = '正在載入推薦…';
 try {
   board = await connectBoard();
   if (board.mode === 'off') {
-    showEmpty('推薦服務尚未連線', '車號查詢已可使用。');
+    byId('board-status').textContent = '推薦服務尚未連線。';
   } else {
     if (board.mode === 'local') {
-      demoAccount.hidden = false;
-      demoAccount.value = board.account;
+      demo.hidden = false;
+      demo.value = board.account;
     } else {
-      account.hidden = false;
-      account.textContent = board.account ? '登出' : '使用 GitHub 登入';
-      if (board.account) account.title = '目前帳號 ' + board.account;
-      const params = new URLSearchParams(location.search);
-      if (params.has('error')) {
-        notify('GitHub 登入未完成，請再試一次。');
+      mountAccount(board);
+      if (new URLSearchParams(location.search).has('error')) {
+        notify('登入未完成，請再試一次。');
         history.replaceState(null, '', location.pathname);
       }
     }
     await refresh();
   }
 } catch {
-  showEmpty('推薦服務目前無法連線', '請稍後重新整理。');
+  byId('board-status').textContent = '推薦服務目前無法連線。';
 }

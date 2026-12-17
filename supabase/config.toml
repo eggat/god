@@ -2,3 +2,5 @@ project_id = "night-ride"
 
 [functions.ride-covers]
 verify_jwt = false
+[functions.ride-register]
+verify_jwt = false

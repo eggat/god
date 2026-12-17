@@ -3,6 +3,7 @@ import { supabaseUrl, supabasePublishableKey } from './config.mjs';
 const demoKey = 'ride-preview-account';
 const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 const pageSize = 24;
+const accountDomain = '@accounts.night-ride.invalid';
 
 export async function connectBoard() {
   if (!local && supabaseUrl && supabasePublishableKey) {
@@ -17,22 +18,45 @@ export async function connectBoard() {
 
     const { data } = await client.auth.getSession();
     const user = data.session?.user;
+    const admin = user ? await rpc('ride_is_admin').catch(() => false) : false;
+    const localName = user?.email?.endsWith(accountDomain) ? user.email.slice(0, -accountDomain.length) : '';
     return {
       mode: 'cloud',
-      account: user?.user_metadata?.user_name || (user ? 'GitHub 帳號' : ''),
-      async signIn() {
+      admin,
+      account: localName || user?.user_metadata?.user_name || (user ? '已登入' : ''),
+      async signIn(provider = 'github') {
         const requested = await client.auth.signInWithOAuth({
-          provider: 'github',
+          provider,
           options: { redirectTo: new URL('.', location.href).href }
         });
         if (requested.error) throw requested.error;
+      },
+      async signInWithPassword(username, password) {
+        const { error } = await client.auth.signInWithPassword({ email: username + accountDomain, password });
+        if (error) throw new Error('登入失敗，請確認帳號及密碼。');
+      },
+      async register(username, password) {
+        const response = await fetch(new URL('/functions/v1/ride-register', supabaseUrl), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password })
+        });
+        if (response.status === 429) throw new Error('目前已達註冊上限，請稍後再試。');
+        if (!response.ok) throw new Error('註冊未完成，請換一個使用者名稱或稍後再試。');
+      },
+      async googleEnabled() {
+        const response = await fetch(new URL('/auth/v1/settings', supabaseUrl), {
+          headers: { apikey: supabasePublishableKey }
+        });
+        return response.ok && (await response.json()).external?.google === true;
       },
       async signOut() {
         const { error } = await client.auth.signOut({ scope: 'local' });
         if (error) throw error;
       },
       list: (site, before) => rpc('ride_list', { p_site: site, p_before: before, p_limit: pageSize + 1 }),
-      add: (site, code) => rpc('ride_add', { p_site: site, p_code: code }),
+      add: (site, code, title) => rpc('ride_add', { p_site: site, p_code: code, p_title: title || null }),
+      remove: id => rpc('ride_remove', { p_id: id }),
       vote: id => rpc('ride_vote', { p_id: id })
     };
   }

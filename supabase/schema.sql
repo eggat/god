@@ -1,5 +1,4 @@
 begin;
-
 create schema if not exists ride_private;
 revoke all on schema ride_private from public, anon, authenticated;
 
@@ -9,105 +8,142 @@ create table if not exists ride_private.recommendations (
   code text not null check (code ~ '^[1-9][0-9]{0,11}$'),
   unique (site, code)
 );
-
-create index if not exists ride_recommendations_site_id
-  on ride_private.recommendations (site, id desc);
+alter table ride_private.recommendations add column if not exists title text;
+alter table ride_private.recommendations add column if not exists removed_at timestamptz;
+create index if not exists ride_recommendations_site_id on ride_private.recommendations (site, id desc);
 
 create table if not exists ride_private.votes (
   recommendation_id integer not null references ride_private.recommendations (id) on delete cascade,
   github_id text not null,
   primary key (recommendation_id, github_id)
 );
+-- Preserve existing GitHub votes and use account IDs for every new vote.
+alter table ride_private.votes add column if not exists voter_id uuid;
+create unique index if not exists ride_voter_account on ride_private.votes (recommendation_id, voter_id);
+update ride_private.votes v set voter_id = i.user_id
+from auth.identities i
+where v.voter_id is null and i.provider = 'github' and i.provider_id = v.github_id;
 
+create table if not exists ride_private.admin_account (
+  singleton boolean primary key default true check (singleton),
+  user_id uuid not null references auth.users(id) on delete cascade
+);
+create table if not exists ride_private.registration_quota (
+  day date primary key,
+  attempts integer not null
+);
 alter table ride_private.recommendations enable row level security;
 alter table ride_private.votes enable row level security;
+alter table ride_private.admin_account enable row level security;
+alter table ride_private.registration_quota enable row level security;
 revoke all on all tables in schema ride_private from public, anon, authenticated;
 
 create or replace function ride_private.current_github_id()
-returns text
-language sql stable
-set search_path = ''
-as $$
+returns text language sql stable set search_path = '' as $$
   select provider_id from auth.identities
   where user_id = auth.uid() and provider = 'github'
   order by created_at limit 1
 $$;
-
 revoke all on function ride_private.current_github_id() from public, anon, authenticated;
 
-create or replace function public.ride_list(p_site text, p_before integer, p_limit integer)
-returns table (id integer, site text, code text, votes integer, voted boolean)
-language sql stable security definer
-set search_path = ''
-as $$
-  with viewer as materialized (select ride_private.current_github_id() as github_id),
-       page as (
-         select r.id, r.site, r.code
-         from ride_private.recommendations r
-         where (p_site is null or r.site = p_site)
-           and (p_before is null or r.id < p_before)
-         order by r.id desc
-         limit least(greatest(coalesce(p_limit, 25), 1), 100)
-       )
-  select p.id, p.site, p.code, count(v.github_id)::integer,
-         coalesce(bool_or(v.github_id = viewer.github_id), false)
-  from page p cross join viewer
-  left join ride_private.votes v on v.recommendation_id = p.id
-  group by p.id, p.site, p.code
-  order by p.id desc
+create or replace function ride_private.current_member()
+returns uuid language sql stable set search_path = '' as $$
+  select u.id from auth.users u
+  where u.id = auth.uid() and u.email_confirmed_at is not null 
+    and not coalesce(u.is_anonymous, false)
+$$;
+revoke all on function ride_private.current_member() from public, anon, authenticated;
+
+create or replace function public.ride_is_admin()
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from ride_private.admin_account a where a.user_id = ride_private.current_member())
 $$;
 
-create or replace function public.ride_add(p_site text, p_code text)
-returns text
-language plpgsql security definer
-set search_path = ''
-as $$
-begin
-  if ride_private.current_github_id() is null then
-    raise exception 'GitHub sign-in required' using errcode = '42501';
-  end if;
+drop function if exists public.ride_list(text, integer, integer);
+create function public.ride_list(p_site text, p_before integer, p_limit integer)
+returns table (id integer, site text, code text, votes integer, voted boolean, title text)
+language sql stable security definer set search_path = '' as $$
+  with page as (
+    select r.* from ride_private.recommendations r
+    where r.removed_at is null and (p_site is null or r.site = p_site)
+      and (p_before is null or r.id < p_before)
+    order by r.id desc limit least(greatest(coalesce(p_limit, 25), 1), 100)
+  )
+  select p.id, p.site, p.code, count(v.github_id)::integer,
+         coalesce(bool_or(v.voter_id = auth.uid() or v.github_id = ride_private.current_github_id()), false),
+         p.title
+  from page p left join ride_private.votes v on v.recommendation_id = p.id
+  group by p.id, p.site, p.code, p.title order by p.id desc
+$$;
 
-  insert into ride_private.recommendations (site, code) values (p_site, p_code)
-  on conflict (site, code) do nothing;
+drop function if exists public.ride_add(text, text);
+create or replace function public.ride_add(p_site text, p_code text, p_title text default null)
+returns text language plpgsql security definer set search_path = '' as $$
+begin
+  if ride_private.current_member() is null then
+    raise exception 'Sign-in required' using errcode = '42501';
+  end if;
+  insert into ride_private.recommendations (site, code, title)
+    values (p_site, p_code, nullif(left(btrim(p_title), 200), ''))
+    on conflict (site, code) do nothing;
   if found then return 'added'; end if;
+  if exists (select 1 from ride_private.recommendations where site = p_site and code = p_code and removed_at is not null)
+    then return 'removed'; end if;
   return 'duplicate';
 end
 $$;
 
 create or replace function public.ride_vote(p_id integer)
-returns text
-language plpgsql security definer
-set search_path = ''
-as $$
+returns text language plpgsql security definer set search_path = '' as $$
 declare
-  voter text := ride_private.current_github_id();
+  voter uuid := ride_private.current_member();
+  github_account text := ride_private.current_github_id();
 begin
-  if voter is null then
-    raise exception 'GitHub sign-in required' using errcode = '42501';
-  end if;
-
-  -- Serialize writes for this card, including the threshold check.
-  perform 1 from ride_private.recommendations where id = p_id for update;
+  if voter is null then raise exception 'Sign-in required' using errcode = '42501'; end if;
+  perform 1 from ride_private.recommendations where id = p_id and removed_at is null for update;
   if not found then return 'missing'; end if;
-
-  insert into ride_private.votes (recommendation_id, github_id) values (p_id, voter)
-  on conflict (recommendation_id, github_id) do nothing;
+  insert into ride_private.votes (recommendation_id, github_id, voter_id)
+    values (p_id, coalesce(github_account, 'account:' || voter::text), voter)
+    on conflict do nothing;
   if not found then return 'duplicate'; end if;
-
   if (select count(*) from ride_private.votes where recommendation_id = p_id) >= 3 then
-    delete from ride_private.recommendations where id = p_id;
+    update ride_private.recommendations set removed_at = now() where id = p_id;
     return 'removed';
   end if;
   return 'voted';
 end
 $$;
 
-revoke all on function public.ride_list(text, integer, integer) from public, anon, authenticated;
-revoke all on function public.ride_add(text, text) from public, anon, authenticated;
-revoke all on function public.ride_vote(integer) from public, anon, authenticated;
-grant execute on function public.ride_list(text, integer, integer) to anon, authenticated;
-grant execute on function public.ride_add(text, text) to authenticated;
-grant execute on function public.ride_vote(integer) to authenticated;
+create or replace function public.ride_remove(p_id integer)
+returns text language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.ride_is_admin() then raise exception 'Administrator required' using errcode = '42501'; end if;
+  update ride_private.recommendations set removed_at = now() where id = p_id and removed_at is null;
+  if found then return 'removed'; end if;
+  return 'missing';
+end
+$$;
 
+create or replace function public.ride_reserve_registration()
+returns boolean language plpgsql security definer set search_path = '' as $$
+begin
+  delete from ride_private.registration_quota where day < current_date - 2;
+  insert into ride_private.registration_quota (day, attempts) values (current_date, 1)
+    on conflict (day) do update set attempts = ride_private.registration_quota.attempts + 1
+    where ride_private.registration_quota.attempts < 120;
+  return found;
+end
+$$;
+
+revoke all on function public.ride_list(text, integer, integer) from public, anon, authenticated;
+revoke all on function public.ride_add(text, text, text) from public, anon, authenticated;
+revoke all on function public.ride_vote(integer) from public, anon, authenticated;
+revoke all on function public.ride_is_admin() from public, anon, authenticated;
+revoke all on function public.ride_remove(integer) from public, anon, authenticated;
+revoke all on function public.ride_reserve_registration() from public, anon, authenticated;
+grant execute on function public.ride_list(text, integer, integer) to anon, authenticated;
+grant execute on function public.ride_add(text, text, text), public.ride_vote(integer),
+  public.ride_is_admin(), public.ride_remove(integer) to authenticated;
+grant execute on function public.ride_reserve_registration() to service_role;
 notify pgrst, 'reload schema';
 commit;

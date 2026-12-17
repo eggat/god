@@ -4,12 +4,12 @@ export const platforms = {
   nhentai: {
     label: 'N 站 · nhentai',
     url: code => 'https://nhentai.net/g/' + code + '/',
-    covers: code => sourceCovers('nhentai', code)
+    covers: code => getArtwork('nhentai', code).then(artwork => artwork.covers)
   },
   wnacg: {
     label: 'W 站 · Wnacg',
     url: code => 'https://www.wnacg.com/photos-slide-aid-' + code + '.html',
-    covers: code => sourceCovers('wnacg', code)
+    covers: code => getArtwork('wnacg', code).then(artwork => artwork.covers)
   },
   jmcomic: {
     label: 'JM · 禁漫',
@@ -25,14 +25,42 @@ export const platforms = {
   }
 };
 
-async function sourceCovers(site, code) {
-  if (!supabaseUrl) return [];
-  const request = new URL('/functions/v1/ride-covers', supabaseUrl);
-  request.search = new URLSearchParams({ site, code });
-  const response = await fetch(request, { signal: AbortSignal.timeout(8000) });
-  if (!response.ok) return [];
-  const { covers } = await response.json();
-  return covers;
+// Multiple cards and a lookup can request the same title at the same time.
+const pendingArtwork = new Map();
+
+export async function getArtwork(site, code) {
+  if (!Object.hasOwn(platforms, site) || !/^[1-9][0-9]{0,11}$/.test(code)) return { title: '', covers: [] };
+  const key = site + ':' + code;
+  if (!pendingArtwork.has(key)) {
+    const pending = loadArtwork(site, code).finally(() => pendingArtwork.delete(key));
+    pendingArtwork.set(key, pending);
+  }
+  return pendingArtwork.get(key);
+}
+
+async function loadArtwork(site, code) {
+  const direct = site === 'jmcomic' || site === 'pixiv';
+  const covers = direct ? platforms[site].covers(code) : [];
+  const fallback = { title: '', covers };
+  if (!supabaseUrl) return fallback;
+
+  try {
+    const request = new URL('/functions/v1/ride-covers', supabaseUrl);
+    request.search = new URLSearchParams({ site, code });
+    const response = await fetch(request, {
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+      signal: AbortSignal.timeout(8000)
+    });
+    if (!response.ok) return fallback;
+    const artwork = await response.json();
+    return {
+      title: typeof artwork.title === 'string' ? artwork.title : '',
+      covers: direct || !Array.isArray(artwork.covers) ? covers : artwork.covers
+    };
+  } catch {
+    return fallback;
+  }
 }
 
 const prefixes = new Map([
