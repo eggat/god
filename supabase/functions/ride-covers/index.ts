@@ -8,7 +8,7 @@ async function nhentaiCovers(response: Response): Promise<string[]> {
   if (!response.headers.get('content-type')?.startsWith('application/json')) return [];
   const gallery = await response.json();
   const path = gallery.thumbnail?.path ?? gallery.cover?.path;
-  if (typeof path !== 'string' || !/^galleries\/[0-9]+\/(?:thumb|cover)\.(?:jpg|jpeg|png|webp|gif)$/i.test(path)) {
+  if (typeof path !== 'string' || !/^galleries\/[0-9]+\/(?:thumb|cover)\.(?:jpe?g|png|webp|gif|avif)(?:\.(?:webp|avif))?$/i.test(path)) {
     return [];
   }
   return ['t1', 't2', 't3'].map(host => 'https://' + host + '.nhentai.net/' + path);
@@ -59,7 +59,7 @@ Deno.serve(async request => {
   try {
     const response = await fetch(source, { redirect: 'error', signal: AbortSignal.timeout(6000) });
     if (response.status === 404) return send([], 404);
-    if (!response.ok) return send([], 502);
+    if (!response.ok || response.headers.get('cf-mitigated') === 'challenge') return send([], 502);
     const covers = await (site === 'nhentai' ? nhentaiCovers(response) : wnacgCovers(response));
     return covers.length ? send(covers) : send([], 502);
   } catch {
