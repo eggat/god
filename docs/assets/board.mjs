@@ -5,7 +5,7 @@ const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 const pageSize = 24;
 
 export async function connectBoard() {
-  if (supabaseUrl && supabasePublishableKey) {
+  if (!local && supabaseUrl && supabasePublishableKey) {
     const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.95.3/+esm');
     const client = createClient(supabaseUrl, supabasePublishableKey, { auth: { flowType: 'pkce' } });
 
