@@ -2,7 +2,7 @@
 
 輸入車號即可連到 nhentai、Wnacg、JM 或 Pixiv。支援手動選站與 N、W、JM、P 前綴。自動判斷時，六位以內走 N 站，七位走 JM，八位以上走 Pixiv。W 站請加 W 前綴或手動選擇。相同號碼可在不同平台各有一筆推薦。
 
-推薦公開給所有訪客瀏覽。正式站新增及投票須使用 GitHub 登入，伺服器以 GitHub 帳號 ID 去重，第三個不同帳號投「不推薦」時會在同一筆資料庫交易中移除該項推薦。同一人使用多個 GitHub 帳號仍可各投一票。縮圖屬於來源站或第三方預覽，讀取失敗時會顯示車號。深淺色偏好儲存在目前瀏覽器。
+推薦公開給所有訪客瀏覽。正式站新增及投票須使用 GitHub 登入，伺服器以 GitHub 帳號 ID 去重，第三個不同帳號投「不推薦」時會在同一筆資料庫交易中移除該項推薦。同一人使用多個 GitHub 帳號仍可各投一票。縮圖取自作品來源。來源若暫時封鎖或回傳驗證頁，卡片會顯示「縮圖暫無」，並保留作品連結。深淺色偏好儲存在目前瀏覽器。
 
 ## 本機預覽
 
@@ -19,3 +19,7 @@
 3. 在 Supabase Authentication → Sign In / Providers 啟用 GitHub，把 OAuth App Client ID 與 Client Secret 填入 Supabase。保留新使用者登入功能，並設定 Authentication → URL Configuration 的 Site URL 與 Redirect URL 為正式網站的根路徑（含結尾斜線）。參見 [Supabase GitHub 登入說明](https://supabase.com/docs/guides/auth/social-sign-in/auth-github)。
 4. 在 `docs/assets/config.mjs` 填入 Supabase Project URL 及 Publishable Key，再推送。OAuth Client Secret 和 Supabase Secret Key 只放在後端設定。
 5. 開啟正式網站，使用 GitHub 登入後新增推薦，重新整理確認保留。使用不同 GitHub 帳號測試投票。
+
+## 部署縮圖解析函式
+
+N 站和 W 站的封面需要 Supabase Edge Function。從 `supabase/functions/ride-covers/index.ts` 部署 `ride-covers`，並關閉該函式的 Verify JWT with legacy secret，讓公開推薦區的訪客也能看到封面。函式只讀取 N 站與 W 站的封面資訊。若使用其他 GitHub Pages 網域，請同步更新函式中的 `allowedOrigins`。
