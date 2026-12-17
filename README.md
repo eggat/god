@@ -1,8 +1,8 @@
 # 老司機 | 上車嘍
 
-輸入車號即可連到 nhentai、Wnacg、JM 或 Pixiv。支援手動選站與 N、W、JM、P 前綴。自動判斷時，六位以內走 N 站，七位走 JM，八位以上走 Pixiv。W 站請加 W 前綴或手動選擇。相同號碼可在不同平台各有一筆推薦。
+輸入車號即可檢視作品標題及縮圖，再開啟 nhentai、Wnacg、JM 或 Pixiv。支援手動選站與 N、W、JM、P 前綴。自動判斷時，六位以內走 N 站，七位走 JM，八位以上走 Pixiv。W 站請加 W 前綴或手動選擇。相同號碼可在不同平台各有一筆推薦。
 
-推薦公開給所有訪客瀏覽。正式站新增及投票須使用 GitHub 登入，伺服器以 GitHub 帳號 ID 去重，第三個不同帳號投「不推薦」時會在同一筆資料庫交易中移除該項推薦。同一人使用多個 GitHub 帳號仍可各投一票。縮圖取自作品來源。來源若暫時封鎖或回傳驗證頁，卡片會顯示「縮圖暫無」，並保留作品連結。深淺色偏好儲存在目前瀏覽器。
+推薦公開給所有訪客瀏覽。正式站新增及投票可使用站內帳密或 GitHub 登入，伺服器以帳號去重，第三個不同帳號投「不推薦」時會在同一筆資料庫交易中移除該項推薦。管理員可直接下架推薦。同一人使用多個帳號仍可能各投一票。站內帳密不要求提供電子郵件，目前無自助重設密碼。縮圖取自作品來源。來源若暫時封鎖或回傳驗證頁，卡片會顯示「縮圖暫無」，並保留作品連結。深淺色偏好儲存在目前瀏覽器。
 
 ## 本機預覽
 
@@ -22,4 +22,6 @@
 
 ## 部署縮圖解析函式
 
-N 站和 W 站的封面需要 Supabase Edge Function。從 `supabase/functions/ride-covers/index.ts` 部署 `ride-covers`，並關閉該函式的 Verify JWT with legacy secret，讓公開推薦區的訪客也能看到封面。函式只讀取 N 站與 W 站的封面資訊。若使用其他 GitHub Pages 網域，請同步更新函式中的 `allowedOrigins`。
+作品標題與 N 站及 W 站的封面由 Supabase Edge Function 解析。從 `supabase/functions/ride-covers/index.ts` 部署 `ride-covers`，並關閉該函式的 Verify JWT with legacy secret，讓公開推薦區的訪客也能看到封面。來源無法提供標題時，推薦者可以補填。庫內不儲存使用者上傳的圖片。若使用其他 GitHub Pages 網域，請同步更新函式中的 `allowedOrigins`。
+
+站內註冊由 ride-register 提供，部署時須停用該函式的舊版 JWT 驗證。保留 Supabase 電子郵件確認，只有註冊函式會建立已確認的站內帳號。管理員以 ride_private.admin_account 的固定 UUID 判定。
