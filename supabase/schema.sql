@@ -59,6 +59,9 @@ revoke all on function ride_private.current_github_id() from public, anon, authe
 create or replace function ride_private.current_member()
 returns uuid language sql stable set search_path = '' as $$
   select u.id from auth.users u
+  join auth.sessions s on s.user_id = u.id
+    and s.id = nullif(auth.jwt()->>'session_id', '')::uuid
+    and (s.not_after is null or s.not_after > now())
   where u.id = auth.uid() and u.email_confirmed_at is not null
     and not coalesce(u.is_anonymous, false)
     and (u.banned_until is null or u.banned_until <= now())
