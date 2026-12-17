@@ -1,0 +1,4 @@
+project_id = "night-ride"
+
+[functions.ride-covers]
+verify_jwt = false
