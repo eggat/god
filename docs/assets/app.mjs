@@ -1,4 +1,4 @@
-import { platforms, resolveCode, getArtwork } from './locations.mjs?v=20261218';
+import { platforms, resolveCode, getArtwork } from './locations.mjs?v=20261218-2';
 import { connectBoard, pageSize } from './board.mjs?v=20261218';
 import { mountAccount } from './account.mjs?v=20261218';
 

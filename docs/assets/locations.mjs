@@ -46,7 +46,7 @@ async function loadArtwork(site, code) {
 
   try {
     const request = new URL('/functions/v1/ride-covers', supabaseUrl);
-    request.search = new URLSearchParams({ site, code });
+    request.search = new URLSearchParams({ site, code, format: 'artwork' });
     const response = await fetch(request, {
       credentials: 'omit',
       referrerPolicy: 'no-referrer',
