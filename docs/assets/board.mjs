@@ -7,7 +7,8 @@ const accountDomain = '@accounts.night-ride.invalid';
 
 export async function connectBoard() {
   if (!local && supabaseUrl && supabasePublishableKey) {
-    const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.95.3/+esm');
+    const createClient = globalThis.supabase?.createClient;
+    if (!createClient) throw new Error('帳號服務目前無法載入。');
     const client = createClient(supabaseUrl, supabasePublishableKey, { auth: { flowType: 'pkce' } });
 
     async function rpc(name, params) {

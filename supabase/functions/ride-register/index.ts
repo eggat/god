@@ -14,9 +14,32 @@ Deno.serve(async request => {
   if (origin && origin !== 'https://eggat.github.io') return json(403, 'unavailable');
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
   if (request.method !== 'POST') return json(405, 'unavailable');
-  const input = await request.text();
-  if (input.length > 4096) return json(413, 'invalid_input');
-  const data = (() => { try { return JSON.parse(input); } catch { return null; } })();
+  if (!request.headers.get('Content-Type')?.toLowerCase().startsWith('application/json') ||
+      Number(request.headers.get('Content-Length')) > 4096 || !request.body) {
+    return json(400, 'invalid_input');
+  }
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let input = '';
+  let bytes = 0;
+  let data;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > 4096) {
+        await reader.cancel();
+        return json(413, 'invalid_input');
+      }
+      input += decoder.decode(value, { stream: true });
+    }
+    data = JSON.parse(input + decoder.decode());
+  } catch {
+    return json(400, 'invalid_input');
+  } finally {
+    reader.releaseLock();
+  }
   const username = data?.username;
   const password = data?.password;
   if (typeof username !== 'string' || !/^[a-z0-9_]{4,24}$/.test(username) ||
