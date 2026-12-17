@@ -86,15 +86,8 @@ function artworkCard(result, className, fallbackTitle = '') {
   body.append(element('p', 'platform-name', meta), title);
   container.append(cover, body);
 
-  cover.loadArtwork = async () => {
-    const artwork = await getArtwork(result.site, result.code);
-    if (!container.isConnected) return;
-    if (artwork.title) title.textContent = artwork.title;
-    else if (!fallbackTitle && result.site === 'jmcomic' && board?.jmTitle) {
-      const communityTitle = await board.jmTitle(result.code).catch(() => '');
-      if (communityTitle) title.textContent = communityTitle;
-    }
-    if (!artwork.covers.length) return;
+  function showCover(covers) {
+    if (!container.isConnected || !covers.length) return;
     const image = new Image();
     image.alt = '';
     image.decoding = 'async';
@@ -102,12 +95,31 @@ function artworkCard(result, className, fallbackTitle = '') {
     let index = 0;
     image.addEventListener('load', () => { placeholder.hidden = true; image.hidden = false; });
     image.addEventListener('error', () => {
-      if (++index < artwork.covers.length) image.src = artwork.covers[index];
+      if (++index < covers.length) image.src = covers[index];
       else image.remove();
     });
     image.hidden = true;
     cover.append(image);
-    image.src = artwork.covers[0];
+    image.src = covers[0];
+  }
+
+  cover.loadArtwork = async () => {
+    const isJm = result.site === 'jmcomic';
+    let sourceTitle = '';
+    const community = isJm && !fallbackTitle && board?.jmTitle
+      ? board.jmTitle(result.code).then(value => {
+          if (!sourceTitle && value && container.isConnected) title.textContent = value;
+        }).catch(() => {})
+      : null;
+    if (isJm) showCover(platforms.jmcomic.covers(result.code));
+
+    const artwork = await getArtwork(result.site, result.code);
+    if (container.isConnected && artwork.title) {
+      sourceTitle = artwork.title;
+      title.textContent = sourceTitle;
+    }
+    if (!isJm) showCover(artwork.covers);
+    await community;
   };
   return { container, cover, body, title };
 }

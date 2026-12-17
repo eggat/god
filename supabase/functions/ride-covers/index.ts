@@ -13,6 +13,33 @@ const sources = {
 
 type Site = keyof typeof sources;
 type Artwork = { title: string; covers: string[] };
+const maximumSourceBytes = 2 * 1024 * 1024;
+
+async function readSource(response: Response): Promise<string> {
+  if (!response.body || Number(response.headers.get('content-length')) > maximumSourceBytes) {
+    await response.body?.cancel();
+    throw new Error('Unexpected source body');
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let text = '';
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) return text + decoder.decode();
+      bytes += value.byteLength;
+      if (bytes > maximumSourceBytes) {
+        await reader.cancel();
+        throw new Error('Source body exceeded limit');
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
 
 function cleanTitle(value: unknown): string {
   if (typeof value !== 'string') return '';
@@ -37,27 +64,29 @@ function metadata(html: string, property: string): string {
       Array.from(tag[0].matchAll(/\b([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g),
         ([, name, double, single]) => [name.toLowerCase(), double ?? single])
     );
-    if (attributes.property?.toLowerCase() === property) return attributes.content || '';
+    if ((attributes.property || attributes.name)?.toLowerCase() === property) return attributes.content || '';
   }
   return '';
 }
 
 function jmTitle(html: string, code: string): string {
-  const heading = html.match(/<h[1-6]\b[^>]*\bid=["']book-name["'][^>]*>([\s\S]*?)<\/h[1-6]>/i)?.[1];
-  const title = htmlTitle(heading?.replace(/<[^>]*>/g, ''));
-  if (title) return title;
+  const headEnd = html.search(/<\/head\s*>/i);
+  const head = headEnd === -1 ? html : html.slice(0, headEnd);
+  const page = metadata(head, 'og:url');
+  const matched = page === sources.jmcomic(code) || page === sources.jmcomic(code) + '/';
+  if (page && !matched) return '';
 
-  // Require matching work metadata before using an Open Graph title.
-  const page = metadata(html, 'og:url');
-  if (page !== 'https://18comic.vip/album/' + code && page !== 'https://18comic.vip/album/' + code + '/') return '';
-  return htmlTitle(metadata(html, 'og:title'));
+  const heading = html.match(/<(h[1-6])\b[^>]*\bid=["']book-name["'][^>]*>([\s\S]*?)<\/\1>/i)?.[2];
+  const title = htmlTitle(heading?.replace(/<[^>]*>/g, ''));
+  if (title || !matched) return title;
+  return htmlTitle(metadata(head, 'og:title') || metadata(head, 'twitter:title'));
 }
 
 async function readArtwork(site: Site, code: string, response: Response): Promise<Artwork | null> {
   const type = response.headers.get('content-type')?.toLowerCase();
   if (site === 'nhentai' || site === 'pixiv') {
     if (!type?.startsWith('application/json')) return null;
-    const data = await response.json();
+    const data = JSON.parse(await readSource(response));
     if (site === 'pixiv') {
       if (data.error || String(data.body?.id) !== code) return null;
       // Pixiv and JM use predictable cover links in the browser.
@@ -75,7 +104,7 @@ async function readArtwork(site: Site, code: string, response: Response): Promis
   }
 
   if (!type?.startsWith('text/html')) return null;
-  const html = await response.text();
+  const html = await readSource(response);
   if (/<title>\s*Just a moment|\/cdn-cgi\/challenge-platform\/.*?orchestrate|window\._cf_chl_opt/i.test(html)) {
     return null;
   }
@@ -122,8 +151,10 @@ Deno.serve(async request => {
 
   try {
     const response = await fetch(sources[site](code), { redirect: 'error', signal: AbortSignal.timeout(5000) });
-    if (response.status === 404) return send(404);
-    if (!response.ok || response.headers.get('cf-mitigated') === 'challenge') return send(502);
+    if (!response.ok || response.headers.get('cf-mitigated') === 'challenge') {
+      await response.body?.cancel();
+      return send(response.status === 404 ? 404 : 502);
+    }
     const artwork = await readArtwork(site, code, response);
     return artwork && (artwork.title || artwork.covers.length) ? send(200, artwork) : send(502);
   } catch {
