@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; script-src 'self' 'sha384-g8TQpKstPpyDTjwOLNQvGR++9KAGGvtxWv+P5XmDd3QZQx1jie8r1hx0gVpD+cdb'; style-src 'self'; img-src 'self' https://*.nhentai.net https://*.qy0.ru https://*.18comic.vip https://embed.pixiv.net; connect-src 'self' https://vtfukpggmzmbigvewagn.supabase.co; form-action 'self'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; script-src 'self' 'sha384-g8TQpKstPpyDTjwOLNQvGR++9KAGGvtxWv+P5XmDd3QZQx1jie8r1hx0gVpD+cdb'; style-src 'self'; img-src 'self' https://*.nhentai.net https://*.qy0.ru https://*.18comic.vip https://embed.pixiv.net; connect-src 'self' https://vtfukpggmzmbigvewagn.supabase.co; form-action 'self'; object-src 'none'; require-trusted-types-for 'script'; trusted-types 'none'">
   <meta name="color-scheme" content="dark light">
   <meta name="description" content="輸入車號查看作品標題與縮圖，與車友分享你的推薦。">
   <title>老司機 | 上車嘍</title>
@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="./assets/account.css?v=20261218">
   <script src="./assets/theme.js?v=20261218"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.95.3/dist/umd/supabase.js" integrity="sha384-g8TQpKstPpyDTjwOLNQvGR++9KAGGvtxWv+P5XmDd3QZQx1jie8r1hx0gVpD+cdb" crossorigin="anonymous"></script>
-  <script type="module" src="./assets/app.mjs?v=20261218-8"></script>
+  <script type="module" src="./assets/app.mjs?v=20261218-9"></script>
 </head>
 <body>
   <header class="site-header">
@@ -91,6 +91,31 @@
       </div>
     </form>
   </dialog>
+  <template id="account-template">
+    <dialog class="account-dialog" aria-labelledby="account-heading">
+      <div class="dialog-header">
+        <h2 id="account-heading">帳號</h2>
+        <button type="button" class="icon-button" aria-label="關閉">×</button>
+      </div>
+      <div class="account-member" hidden>
+        <p></p>
+        <button type="button" class="secondary account-signout">登出</button>
+      </div>
+      <form class="account-form">
+        <label for="account-username">使用者名稱</label>
+        <input id="account-username" name="username" autocomplete="username" required maxlength="24" autocapitalize="none" spellcheck="false">
+        <label for="account-password">密碼</label>
+        <input id="account-password" name="password" type="password" autocomplete="current-password" required maxlength="72">
+        <p class="account-register-hint" hidden></p>
+        <button type="submit" class="primary account-submit">登入</button>
+        <button type="button" class="secondary account-toggle">註冊站內帳號</button>
+      </form>
+      <div class="account-providers">
+        <button type="button" class="secondary account-github">使用 GitHub 登入</button>
+      </div>
+      <p role="status" class="form-status"></p>
+    </dialog>
+  </template>
   <div id="toast" class="toast" role="status" hidden></div>
 </body>
 </html>

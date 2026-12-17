@@ -7,31 +7,8 @@ export function mountAccount(board) {
   trigger.hidden = false;
   trigger.textContent = board.admin ? '管理員' : board.account ? '帳號' : '登入';
 
-  const dialog = document.createElement('dialog');
-  dialog.className = 'account-dialog';
-  dialog.setAttribute('aria-labelledby', 'account-heading');
-  dialog.innerHTML = `
-    <div class="dialog-header">
-      <h2 id="account-heading">帳號</h2>
-      <button type="button" class="icon-button" aria-label="關閉">×</button>
-    </div>
-    <div class="account-member" hidden>
-      <p></p>
-      <button type="button" class="secondary account-signout">登出</button>
-    </div>
-    <form class="account-form">
-      <label for="account-username">使用者名稱</label>
-      <input id="account-username" name="username" autocomplete="username" required maxlength="24" autocapitalize="none" spellcheck="false">
-      <label for="account-password">密碼</label>
-      <input id="account-password" name="password" type="password" autocomplete="current-password" required maxlength="72">
-      <p class="account-register-hint" hidden>${passwordHint}</p>
-      <button type="submit" class="primary account-submit">登入</button>
-      <button type="button" class="secondary account-toggle">註冊站內帳號</button>
-    </form>
-    <div class="account-providers">
-      <button type="button" class="secondary account-github">使用 GitHub 登入</button>
-    </div>
-    <p role="status" class="form-status"></p>`;
+  const dialog = document.getElementById('account-template').content.firstElementChild.cloneNode(true);
+  dialog.querySelector('.account-register-hint').textContent = passwordHint;
   document.body.append(dialog);
 
   const form = dialog.querySelector('form');

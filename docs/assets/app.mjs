@@ -1,6 +1,16 @@
 import { platforms, resolveCode, getArtwork } from './locations.mjs?v=20261218-2';
 import { connectBoard, pageSize } from './board.mjs?v=20261218-6';
-import { mountAccount } from './account.mjs?v=20261218-7';
+import { mountAccount } from './account.mjs?v=20261218-9';
+
+if (window.top !== window.self) {
+  const open = document.createElement('a');
+  open.href = new URL('.', location.href).href;
+  open.target = '_blank';
+  open.rel = 'noopener noreferrer';
+  open.textContent = '開啟 Night Ride 網站';
+  document.body.replaceChildren(open);
+  throw new Error('Night Ride requires a top-level page');
+}
 
 const byId = id => document.getElementById(id);
 const cards = byId('cards');
