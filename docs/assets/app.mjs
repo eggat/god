@@ -207,11 +207,12 @@ byId('add').addEventListener('click', () => {
   addDialog.showModal();
   byId('add-code').focus();
 });
-byId('add-preview').append(element('label', '', '作品標題（來源未提供時選填）'));
+byId('add-preview').append(element('label', '', '作品標題（來源未提供時請補填）'));
 byId('add-preview').firstElementChild.htmlFor = 'add-title';
 const titleInput = element('input', '');
 titleInput.id = 'add-title';
 titleInput.maxLength = 200;
+titleInput.placeholder = '可自動取得時會使用來源標題';
 byId('add-preview').append(titleInput);
 byId('close-dialog').addEventListener('click', () => addDialog.close());
 addForm.addEventListener('submit', async event => {
@@ -224,8 +225,18 @@ addForm.addEventListener('submit', async event => {
     return;
   }
   save.disabled = true;
+  status.textContent = '正在確認作品資料…';
   try {
-    const added = await board.add(result.site, result.code, titleInput.value.trim());
+    const artwork = await getArtwork(result.site, result.code);
+    const current = formCode(addForm);
+    if (!addDialog.open || current.site !== result.site || current.code !== result.code) return;
+    const title = artwork.title || titleInput.value.trim();
+    if (!title) {
+      status.textContent = '來源目前未提供作品標題，請補填後再送出。';
+      titleInput.focus();
+      return;
+    }
+    const added = await board.add(result.site, result.code, title);
     if (added !== 'added') {
       status.textContent = added === 'removed' ? '這個車號先前已下架。' : '這個平台的車號已經在推薦區。';
       return;
