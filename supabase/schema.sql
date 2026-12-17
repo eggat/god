@@ -32,6 +32,14 @@ create table if not exists ride_private.registration_quota (
   day date primary key,
   attempts integer not null
 );
+create table if not exists ride_private.write_quota (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  action text not null check (action in ('add', 'vote')),
+  bucket timestamptz not null,
+  attempts integer not null,
+  primary key (user_id, action)
+);
+alter table ride_private.write_quota enable row level security;
 alter table ride_private.recommendations enable row level security;
 alter table ride_private.votes enable row level security;
 alter table ride_private.admin_account enable row level security;
@@ -54,6 +62,23 @@ returns uuid language sql stable set search_path = '' as $$
     and (u.banned_until is null or u.banned_until <= now())
 $$;
 revoke all on function ride_private.current_member() from public, anon, authenticated;
+
+create or replace function ride_private.reserve_write(p_user uuid, p_action text, p_limit integer)
+returns boolean language plpgsql set search_path = '' as $$
+declare
+  current_bucket timestamptz := date_bin(interval '10 minutes', now(), timestamptz '2000-01-01 00:00:00+00');
+begin
+  insert into ride_private.write_quota(user_id, action, bucket, attempts)
+    values (p_user, p_action, current_bucket, 1)
+  on conflict (user_id, action) do update set
+    attempts = case when ride_private.write_quota.bucket < excluded.bucket
+      then 1 else ride_private.write_quota.attempts + 1 end,
+    bucket = greatest(ride_private.write_quota.bucket, excluded.bucket)
+  where ride_private.write_quota.bucket < excluded.bucket or ride_private.write_quota.attempts < p_limit;
+  return found;
+end
+$$;
+revoke all on function ride_private.reserve_write(uuid, text, integer) from public, anon, authenticated;
 
 create or replace function public.ride_is_admin()
 returns boolean language sql stable security definer set search_path = '' as $$
@@ -80,10 +105,13 @@ $$;
 drop function if exists public.ride_add(text, text);
 create or replace function public.ride_add(p_site text, p_code text, p_title text default null)
 returns text language plpgsql security definer set search_path = '' as $$
+declare
+  member uuid := ride_private.current_member();
 begin
-  if ride_private.current_member() is null then
+  if member is null then
     raise exception 'Sign-in required' using errcode = '42501';
   end if;
+  if not ride_private.reserve_write(member, 'add', 12) then return 'rate_limited'; end if;
   insert into ride_private.recommendations (site, code, title)
     values (p_site, p_code, nullif(left(btrim(p_title), 200), ''))
     on conflict (site, code) do nothing;
@@ -101,6 +129,7 @@ declare
   github_account text := ride_private.current_github_id();
 begin
   if voter is null then raise exception 'Sign-in required' using errcode = '42501'; end if;
+  if not ride_private.reserve_write(voter, 'vote', 30) then return 'rate_limited'; end if;
   perform 1 from ride_private.recommendations where id = p_id and removed_at is null for update;
   if not found then return 'missing'; end if;
   insert into ride_private.votes (recommendation_id, github_id, voter_id)

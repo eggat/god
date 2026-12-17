@@ -147,6 +147,10 @@ function recommendation(row) {
     vote.disabled = true;
     try {
       const result = await board.vote(row.id);
+      if (result === 'rate_limited') {
+        notify('投票太頻繁，請稍後再試。');
+        return;
+      }
       notify(result === 'removed' ? '推薦已下架。' : result === 'missing' ? '這筆推薦已下架。' :
         result === 'duplicate' ? '你已投過這筆推薦。' : '已送出不推薦。');
       await refresh();
@@ -237,6 +241,10 @@ addForm.addEventListener('submit', async event => {
       return;
     }
     const added = await board.add(result.site, result.code, title);
+    if (added === 'rate_limited') {
+      status.textContent = '新增推薦太頻繁，請稍後再試。';
+      return;
+    }
     if (added !== 'added') {
       status.textContent = added === 'removed' ? '這個車號先前已下架。' : '這個平台的車號已經在推薦區。';
       return;
