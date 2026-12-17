@@ -1,4 +1,4 @@
-import { supabaseUrl, supabasePublishableKey } from './config.mjs';
+import { supabaseUrl, supabasePublishableKey } from './config.mjs?v=20261218';
 
 const demoKey = 'ride-preview-account';
 const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);

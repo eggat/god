@@ -1,6 +1,6 @@
-import { platforms, resolveCode, getArtwork } from './locations.mjs';
-import { connectBoard, pageSize } from './board.mjs';
-import { mountAccount } from './account.mjs';
+import { platforms, resolveCode, getArtwork } from './locations.mjs?v=20261218';
+import { connectBoard, pageSize } from './board.mjs?v=20261218';
+import { mountAccount } from './account.mjs?v=20261218';
 
 const byId = id => document.getElementById(id);
 const cards = byId('cards');

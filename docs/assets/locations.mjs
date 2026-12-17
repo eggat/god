@@ -1,4 +1,4 @@
-import { supabaseUrl } from './config.mjs';
+import { supabaseUrl } from './config.mjs?v=20261218';
 
 export const platforms = {
   nhentai: {
