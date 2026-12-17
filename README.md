@@ -1,0 +1,21 @@
+# 老司機 | 上車嘍
+
+輸入車號即可連到 nhentai、Wnacg、JM 或 Pixiv。支援手動選站與 N、W、JM、P 前綴。自動判斷時，六位以內走 N 站，七位走 JM，八位以上走 Pixiv。W 站請加 W 前綴或手動選擇。相同號碼可在不同平台各有一筆推薦。
+
+推薦公開給所有訪客瀏覽。正式站新增及投票須使用 GitHub 登入，伺服器以 GitHub 帳號 ID 去重，第三個不同帳號投「不推薦」時會在同一筆資料庫交易中移除該項推薦。同一人使用多個 GitHub 帳號仍可各投一票。縮圖屬於來源站或第三方預覽，讀取失敗時會顯示車號。深淺色偏好儲存在目前瀏覽器。
+
+## 本機預覽
+
+雙擊「開啟預覽.cmd」，或在此資料夾執行 `node preview.mjs`，接著開啟 <http://127.0.0.1:8787/>。需要 Node.js 24 以上版本。本機測試模式使用 SQLite，右上角可以切換三個測試帳號。資料在 `.preview/`，且未納入 Git。
+
+## GitHub Pages
+
+將專案推送至 GitHub 後，在 Settings → Pages 選 Deploy from a branch，再選 `main` 與 `/docs`。可參考 [GitHub Pages 官方說明](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)。
+
+## 啟用正式站的推薦
+
+1. 在 Supabase 建立專案，於 SQL Editor 執行 `supabase/schema.sql`。
+2. 在 GitHub 建立 OAuth App，Homepage URL 填正式網站。Authorization callback URL 填 Supabase GitHub Provider 畫面所列的 callback URL。
+3. 在 Supabase Authentication → Sign In / Providers 啟用 GitHub，把 OAuth App Client ID 與 Client Secret 填入 Supabase。保留新使用者登入功能，並設定 Authentication → URL Configuration 的 Site URL 與 Redirect URL 為正式網站的根路徑（含結尾斜線）。參見 [Supabase GitHub 登入說明](https://supabase.com/docs/guides/auth/social-sign-in/auth-github)。
+4. 在 `docs/assets/config.mjs` 填入 Supabase Project URL 及 Publishable Key，再推送。OAuth Client Secret 和 Supabase Secret Key 只放在後端設定。
+5. 開啟正式網站，使用 GitHub 登入後新增推薦，重新整理確認保留。使用不同 GitHub 帳號測試投票。
