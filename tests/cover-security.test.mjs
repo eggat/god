@@ -8,6 +8,7 @@ globalThis.Deno = { serve(fn) { handle = fn; } };
 await import('../supabase/functions/ride-covers/index.ts');
 const endpoint = 'https://example.invalid/ride-covers?site=jmcomic&code=12345';
 const jm = 'https://18comic.vip/album/12345';
+const jmMetadataSource = 'https://18comic.ink/album/12345';
 const html = { 'Content-Type': 'text/html; charset=utf-8' };
 
 test('returns a real work title only for matching metadata', async t => {
@@ -16,12 +17,35 @@ test('returns a real work title only for matching metadata', async t => {
   const response = await handle(new Request(endpoint));
   assert.equal(response.status, 200);
   assert.equal((await response.json()).title, 'Sample');
-  assert.equal(upstream.mock.calls[0].arguments[0], jm);
+  assert.equal(upstream.mock.calls[0].arguments[0], jmMetadataSource);
   assert.equal(upstream.mock.calls[0].arguments[1].redirect, 'error');
 
   upstream.mock.mockImplementation(async () => new Response(
     '<meta property="og:url" content="https://18comic.vip/album/999"><h1 id="book-name">Other work</h1>', { headers: html }));
   assert.equal((await handle(new Request(endpoint))).status, 502);
+});
+
+test('accepts the matching canonical JM album and ignores inactive or unrelated titles', async t => {
+  let markup = '';
+  t.mock.method(globalThis, 'fetch', async () => new Response(markup, { headers: html }));
+  const canonical = '<link rel="canonical" href="' + jm + '/work-name/">';
+  const heading = '<h1 class="book-name" id="book-name">作品 &amp; 標題</h1>';
+  markup = '<head>' + canonical + '</head><body><!-- <h1 id="book-name">Comment</h1> -->' +
+    '<h2 data-id="book-name">Unrelated</h2>' + heading + '</body>';
+  const response = await handle(new Request(endpoint));
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).title, '作品 & 標題');
+
+  for (const invalid of [
+    heading,
+    '<head><!-- ' + canonical + ' --></head>' + heading,
+    '<head>' + canonical + '<meta property="og:url" content="https://18comic.vip/album/99999"></head>' + heading,
+    '<head><meta property="og:url" content="https://unrelated.invalid/album/12345"></head>' + heading,
+    '<head><meta property="og:url" content="https://18comic.vip/album/123456"></head>' + heading
+  ]) {
+    markup = invalid;
+    assert.equal((await handle(new Request(endpoint))).status, 502);
+  }
 });
 
 test('rejects upstream verification pages and large responses', async t => {

@@ -51,6 +51,7 @@ async function loadArtwork(site, code) {
     const response = await fetch(request, {
       credentials: 'omit',
       referrerPolicy: 'no-referrer',
+      redirect: 'error',
       signal: AbortSignal.timeout(8000)
     });
     if (!response.ok) return fallback;

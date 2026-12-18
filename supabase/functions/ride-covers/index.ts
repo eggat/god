@@ -7,7 +7,7 @@ const allowedOrigins = new Set([
 const sources = {
   nhentai: (code: string) => 'https://nhentai.net/api/v2/galleries/' + code,
   wnacg: (code: string) => 'https://www.wnacg.com/photos-index-aid-' + code + '.html',
-  jmcomic: (code: string) => 'https://18comic.vip/album/' + code,
+  jmcomic: (code: string) => 'https://18comic.ink/album/' + code,
   pixiv: (code: string) => 'https://www.pixiv.net/ajax/illust/' + code + '?lang=zh-tw'
 };
 
@@ -58,28 +58,47 @@ function htmlTitle(raw: string | undefined): string {
   }));
 }
 
-function metadata(html: string, property: string): string {
-  for (const tag of html.matchAll(/<meta\b[^>]*>/gi)) {
-    const attributes = Object.fromEntries(
-      Array.from(tag[0].matchAll(/\b([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g),
-        ([, name, double, single]) => [name.toLowerCase(), double ?? single])
-    );
-    if ((attributes.property || attributes.name)?.toLowerCase() === property) return attributes.content || '';
-  }
-  return '';
+function attributes(tag: string): Record<string, string> {
+  return Object.fromEntries(Array.from(tag.matchAll(/\s([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g),
+    ([, name, double, single]) => [name.toLowerCase(), double ?? single]));
 }
 
-function jmTitle(html: string, code: string): string {
+function isJmAlbum(value: string, code: string): boolean {
+  try {
+    const url = new URL(value);
+    return (url.origin === 'https://18comic.vip' || url.origin === 'https://18comic.ink') &&
+      !url.username && !url.password &&
+      url.pathname.match(/^\/album\/([1-9][0-9]{0,11})(?:\/[^/]+)?\/?$/)?.[1] === code;
+  } catch {
+    return false;
+  }
+}
+
+function jmTitle(source: string, code: string): string {
+  const html = source.replace(/<!--[\s\S]*?(?:-->|$)/g, '');
   const headEnd = html.search(/<\/head\s*>/i);
   const head = headEnd === -1 ? html : html.slice(0, headEnd);
-  const page = metadata(head, 'og:url');
-  const matched = page === sources.jmcomic(code) || page === sources.jmcomic(code) + '/';
-  if (page && !matched) return '';
+  const identities: string[] = [];
+  const metadata = new Map<string, string>();
+  for (const [tag, name] of head.matchAll(/<(meta|link)\b(?:[^"'<>]|"[^"]*"|'[^']*')*>/gi)) {
+    const attrs = attributes(tag);
+    if (name.toLowerCase() === 'meta') {
+      const property = (attrs.property || attrs.name || '').toLowerCase();
+      metadata.set(property, attrs.content || '');
+      if (property === 'og:url') identities.push(attrs.content || '');
+    } else if (attrs.rel?.toLowerCase().split(/\s+/).includes('canonical')) {
+      identities.push(attrs.href || '');
+    }
+  }
+  if (!identities.length || !identities.every(url => isJmAlbum(url, code))) return '';
 
-  const heading = html.match(/<(h[1-6])\b[^>]*\bid=["']book-name["'][^>]*>([\s\S]*?)<\/\1>/i)?.[2];
-  const title = htmlTitle(heading?.replace(/<[^>]*>/g, ''));
-  if (title || !matched) return title;
-  return htmlTitle(metadata(head, 'og:title') || metadata(head, 'twitter:title'));
+  for (const [, , attrs, heading] of html.matchAll(/<(h[1-6])\b((?:[^"'<>]|"[^"]*"|'[^']*')*)>([\s\S]*?)<\/\1\s*>/gi)) {
+    if (attributes(attrs).id === 'book-name') {
+      const title = htmlTitle(heading.replace(/<[^>]*>/g, ''));
+      if (title) return title;
+    }
+  }
+  return htmlTitle(metadata.get('og:title')) || htmlTitle(metadata.get('twitter:title'));
 }
 
 async function readArtwork(site: Site, code: string, response: Response): Promise<Artwork | null> {
