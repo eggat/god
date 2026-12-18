@@ -56,7 +56,7 @@ export async function connectBoard() {
       listAdmins: () => rpc('ride_list_admins'),
       revokeAdmin: userId => rpc('ride_revoke_admin', { p_user_id: userId }),
       remove: id => rpc('ride_remove', { p_id: id }),
-      vote: id => rpc('ride_vote', { p_id: id })
+      setVote: (id, voted) => rpc('ride_set_vote', { p_id: id, p_voted: voted })
     };
   }
 
@@ -82,7 +82,7 @@ export async function connectBoard() {
     setAccount(value) { localStorage.setItem(demoKey, value); },
     list: (site, before) => request('list?' + new URLSearchParams({ site: site || '', before: before || '' })),
     add: (site, code) => request('add', { site, code }),
-    vote: id => request('vote', { id })
+    setVote: (id, voted) => request('vote', { id, voted })
   };
 }
 

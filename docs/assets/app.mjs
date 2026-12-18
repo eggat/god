@@ -1,5 +1,5 @@
 import { platforms, resolveCode, getArtwork, getCommunityJmTitle } from './locations.mjs?v=20261218-6';
-import { connectBoard, pageSize } from './board.mjs?v=20261218-12';
+import { connectBoard, pageSize } from './board.mjs?v=20261218-13';
 import { mountAccount } from './account.mjs?v=20261218-13';
 
 if (window.top !== window.self) {
@@ -166,20 +166,27 @@ function recommendation(row) {
   const card = artworkCard(result, 'card', row.title);
   observer.observe(card.cover);
   const actions = element('div', 'card-actions');
-  const vote = element('button', 'secondary', (row.voted ? '已投票 ' : '不推薦 ') + row.votes + '/3');
-  vote.disabled = row.voted;
+  const voteLabel = () => (row.voted ? '取消不推薦 ' : '不推薦 ') + row.votes + '/3';
+  const vote = element('button', 'secondary', voteLabel());
   vote.addEventListener('click', async () => {
     if (!requireAccount()) return;
     vote.disabled = true;
     try {
-      const result = await board.vote(row.id);
-      if (result === 'rate_limited') {
+      const voted = !row.voted;
+      const { status, votes } = await board.setVote(row.id, voted);
+      if (status === 'rate_limited') {
         notify('投票太頻繁，請稍後再試。');
         return;
       }
-      notify(result === 'removed' ? '推薦已下架。' : result === 'missing' ? '這筆推薦已下架。' :
-        result === 'duplicate' ? '你已投過這筆推薦。' : '已送出不推薦。');
-      await refresh();
+      if (status === 'removed' || status === 'missing') {
+        notify(status === 'removed' ? '推薦已下架。' : '這筆推薦已下架。');
+        await refresh();
+        return;
+      }
+      row.voted = voted;
+      row.votes = votes;
+      vote.textContent = voteLabel();
+      notify(voted ? '已送出不推薦。' : '已取消不推薦。');
     } catch {
       notify('投票失敗，請稍後再試。');
     } finally {

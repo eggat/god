@@ -35,22 +35,24 @@ const list = db.prepare(`
 const add = db.prepare('insert into recommendations (site, code) values (?, ?) on conflict (site, code) do nothing');
 const existing = db.prepare('select id from recommendations where id = ?');
 const insertVote = db.prepare('insert into votes values (?, ?) on conflict do nothing');
+const deleteVote = db.prepare('delete from votes where recommendation_id = ? and account = ?');
 const countVotes = db.prepare('select count(*) as count from votes where recommendation_id = ?');
 const remove = db.prepare('delete from recommendations where id = ?');
 
-function vote(id, actor) {
+function setVote(id, actor, voted) {
   db.exec('begin immediate');
   try {
-    let result = 'missing';
+    let result = { status: 'missing' };
     if (existing.get(id)) {
-      result = 'duplicate';
-      if (insertVote.run(id, actor).changes) {
-        result = 'voted';
-        if (countVotes.get(id).count >= 3) {
-          remove.run(id);
-          result = 'removed';
-        }
+      let status = voted
+        ? (insertVote.run(id, actor).changes ? 'voted' : 'duplicate')
+        : (deleteVote.run(id, actor).changes ? 'unvoted' : 'not_voted');
+      const votes = countVotes.get(id).count;
+      if (status === 'voted' && votes >= 3) {
+        remove.run(id);
+        status = 'removed';
       }
+      result = { status, votes };
     }
     db.exec('commit');
     return result;
@@ -118,9 +120,11 @@ createServer(async (req, res) => {
       return json(res, 200, add.run(item.site, item.code).changes ? 'added' : 'duplicate');
     }
     if (req.method === 'POST' && path === '/__preview/vote') {
-      const { id } = await body(req);
+      const { id, voted } = await body(req);
       if (!Number.isSafeInteger(id) || id < 1) return json(res, 400, { error: 'Invalid id' });
-      return json(res, 200, vote(id, actor));
+      if (voted !== undefined && typeof voted !== 'boolean') return json(res, 400, { error: 'Invalid vote state' });
+      const result = setVote(id, actor, voted ?? true);
+      return json(res, 200, voted === undefined ? result.status : result);
     }
     return json(res, 404, { error: 'Not found' });
   } catch (error) {

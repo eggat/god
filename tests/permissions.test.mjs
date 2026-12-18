@@ -69,6 +69,7 @@ test('guests can read the board and cannot write or see private records', async 
   assert.equal(await scalar(database, 'select count(*)::integer from public.ride_list(null, null, 10)'), 0);
   await assert.rejects(database.query("select public.ride_add('jmcomic','101','Example')"), /permission denied/);
   await assert.rejects(database.query("select public.ride_vote(1)"), /permission denied/);
+  await assert.rejects(database.query('select public.ride_set_vote(1, false)'), /permission denied/);
   await assert.rejects(database.query('select github_id from ride_private.votes'), /permission denied/);
   await assert.rejects(database.query('select public.ride_reserve_registration()'), /permission denied/);
   await assert.rejects(database.query("select public.ride_grant_admin('site', 'sample')"), /permission denied/);
@@ -167,6 +168,42 @@ test('the roster distinguishes same-name admins and only allows a current admin 
   await assert.rejects(revoke(first.sub), /Administrator required/);
   await assert.rejects(database.query("select public.ride_grant_admin('github', 'sample')"), /Administrator required/);
   await assert.rejects(database.query('select public.ride_remove(1)'), /Administrator required/);
+});
+
+test('a member can cancel their own vote and three current votes still remove a pick', async t => {
+  const database = await setup(t);
+  const first = await account(database);
+  const second = await account(database);
+  const third = await account(database);
+  const setVote = voted => scalar(database, 'select public.ride_set_vote(1, $1)', [voted]);
+  const list = () => database.query('select votes, voted from public.ride_list(null, null, 10)');
+  await database.query("insert into ride_private.recommendations(site,code) values ('jmcomic','303')");
+  await database.query("insert into auth.identities (user_id, provider, provider_id) values ($1, 'github', 'legacy')", [first.sub]);
+  await database.query("insert into ride_private.votes(recommendation_id, github_id) values (1, 'legacy')");
+
+  await asRole(database, 'authenticated', second);
+  assert.deepEqual(await setVote(false), { status: 'not_voted', votes: 1 });
+  assert.deepEqual(await setVote(true), { status: 'voted', votes: 2 });
+
+  await asRole(database, 'authenticated', first);
+  assert.deepEqual((await list()).rows, [{ votes: 2, voted: true }]);
+  assert.deepEqual(await setVote(false), { status: 'unvoted', votes: 1 });
+  assert.deepEqual(await setVote(false), { status: 'not_voted', votes: 1 });
+  assert.deepEqual((await list()).rows, [{ votes: 1, voted: false }]);
+
+  await asRole(database, 'authenticated', third);
+  assert.deepEqual(await setVote(true), { status: 'voted', votes: 2 });
+  assert.deepEqual(await setVote(true), { status: 'duplicate', votes: 2 });
+
+  await asRole(database, 'authenticated', first);
+  assert.equal(await scalar(database, 'select public.ride_vote(1)'), 'removed');
+  assert.deepEqual(await setVote(false), { status: 'missing' });
+  assert.deepEqual((await list()).rows, []);
+
+  await database.exec('reset role');
+  await database.query('delete from auth.sessions where id=$1', [first.session_id]);
+  await asRole(database, 'authenticated', first);
+  await assert.rejects(setVote(false), /Sign-in required/);
 });
 
 test('moderation access stops after sign-out, and a relisted work starts with zero votes', async t => {

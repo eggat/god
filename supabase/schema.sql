@@ -237,27 +237,50 @@ $$;
 revoke all on function public.ride_jm_title(text) from public, anon, authenticated;
 grant execute on function public.ride_jm_title(text) to anon, authenticated;
 
-create or replace function public.ride_vote(p_id integer)
-returns text language plpgsql security definer set search_path = '' as $$
+-- Recommendation vote state
+create or replace function public.ride_set_vote(p_id integer, p_voted boolean)
+returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   voter uuid := ride_private.current_member();
   github_account text := ride_private.current_github_id();
+  outcome text;
+  total integer;
 begin
   if voter is null then raise exception 'Sign-in required' using errcode = '42501'; end if;
-  if not ride_private.reserve_write(voter, 'vote', 30) then return 'rate_limited'; end if;
-  perform 1 from ride_private.recommendations where id = p_id and removed_at is null for update;
-  if not found then return 'missing'; end if;
-  insert into ride_private.votes (recommendation_id, github_id, voter_id)
-    values (p_id, coalesce(github_account, 'account:' || voter::text), voter)
-    on conflict do nothing;
-  if not found then return 'duplicate'; end if;
-  if (select count(*) from ride_private.votes where recommendation_id = p_id) >= 3 then
-    update ride_private.recommendations set removed_at = now() where id = p_id;
-    return 'removed';
+  if p_voted is null then raise exception 'Vote state required' using errcode = '22023'; end if;
+  if not ride_private.reserve_write(voter, 'vote', 30) then
+    return jsonb_build_object('status', 'rate_limited');
   end if;
-  return 'voted';
+  perform 1 from ride_private.recommendations where id = p_id and removed_at is null for update;
+  if not found then return jsonb_build_object('status', 'missing'); end if;
+
+  if p_voted then
+    insert into ride_private.votes (recommendation_id, github_id, voter_id)
+      values (p_id, coalesce(github_account, 'account:' || voter::text), voter)
+      on conflict do nothing;
+    outcome := case when found then 'voted' else 'duplicate' end;
+  else
+    delete from ride_private.votes v where v.recommendation_id = p_id
+      and (v.voter_id = voter or v.github_id = github_account);
+    outcome := case when found then 'unvoted' else 'not_voted' end;
+  end if;
+
+  select count(*)::integer into total from ride_private.votes where recommendation_id = p_id;
+  if outcome = 'voted' and total >= 3 then
+    update ride_private.recommendations set removed_at = now() where id = p_id;
+    outcome := 'removed';
+  end if;
+  return jsonb_build_object('status', outcome, 'votes', total);
 end
 $$;
+
+create or replace function public.ride_vote(p_id integer)
+returns text language sql security definer set search_path = '' as $$
+  select public.ride_set_vote(p_id, true)->>'status'
+$$;
+revoke all on function public.ride_set_vote(integer, boolean) from public, anon, authenticated;
+grant execute on function public.ride_set_vote(integer, boolean) to authenticated;
+-- End recommendation vote state
 
 create or replace function public.ride_remove(p_id integer)
 returns text language plpgsql security definer set search_path = '' as $$
