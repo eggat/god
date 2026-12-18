@@ -1,46 +1,46 @@
 <!doctype html>
-<html lang="zh-Hant" data-theme="dark">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; script-src 'self' 'sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7'; style-src 'self'; img-src 'self' https://*.nhentai.net https://*.qy0.ru https://*.18comic.vip https://embed.pixiv.net; connect-src 'self' https://vtfukpggmzmbigvewagn.supabase.co; form-action 'none'; object-src 'none'; require-trusted-types-for 'script'; trusted-types 'none'">
   <meta name="color-scheme" content="dark light">
-  <meta name="description" content="輸入車號查看作品標題與縮圖，與車友分享你的推薦。">
-  <title>老司機 | 上車嘍</title>
+  <meta name="description" content="Look up works by code, preview their covers, and share your picks with the community.">
+  <title>Heavenbound</title>
   <link rel="icon" href="./assets/favicon.svg?v=20261218" type="image/svg+xml">
-  <link rel="stylesheet" href="./assets/styles.css?v=20261218">
+  <link rel="stylesheet" href="./assets/styles.css?v=20261218-2">
   <link rel="stylesheet" href="./assets/account.css?v=20261218-3">
   <script src="./assets/theme.js?v=20261218"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
-  <script type="module" src="./assets/app.mjs?v=20261218-14"></script>
+  <script type="module" src="./assets/app.mjs?v=20261218-15"></script>
 </head>
 <body>
   <header class="site-header">
-    <a class="brand" href="./"><span class="brand-mark" aria-hidden="true">↗</span><span>老司機 <span class="brand-divider">|</span> 上車嘍</span></a>
+    <a class="brand" href="./"><span class="brand-mark" aria-hidden="true">↗</span><span>Heavenbound</span></a>
     <div class="header-actions">
-      <button id="account" class="secondary" type="button" hidden>登入</button>
-      <select id="demo-account" aria-label="本機測試帳號" hidden>
-        <option value="1">測試帳號 A</option>
-        <option value="2">測試帳號 B</option>
-        <option value="3">測試帳號 C</option>
+      <button id="account" class="secondary" type="button" hidden>Sign in</button>
+      <select id="demo-account" aria-label="Local test account" hidden>
+        <option value="1">Test account A</option>
+        <option value="2">Test account B</option>
+        <option value="3">Test account C</option>
       </select>
-      <button id="theme" class="icon-button" type="button" aria-label="切換為淺色模式" title="切換為淺色模式"><span aria-hidden="true">☀</span></button>
+      <button id="theme" class="icon-button" type="button" aria-label="Switch to light mode" title="Switch to light mode"><span aria-hidden="true">☀</span></button>
     </div>
   </header>
   <main>
     <section class="search-section" aria-labelledby="lookup-title">
-      <h1 id="lookup-title">車號查詢 <span class="english" lang="en">Search</span></h1>
+      <h1 id="lookup-title">Search by code</h1>
       <form id="lookup" class="lookup">
         <label class="code-input" for="lookup-code">
-          <span class="sr-only">車號</span>
+          <span class="sr-only">Work code</span>
           <span aria-hidden="true" class="lens"></span>
           <input id="lookup-code" name="code" maxlength="24" autocomplete="off" spellcheck="false"
-            enterkeyhint="search" placeholder="輸入車號，例如 123456 或 JM1234567" required>
+            enterkeyhint="search" placeholder="e.g. 123456 or JM1234567" required>
         </label>
-        <label class="sr-only" for="lookup-site">查詢平台</label>
+        <label class="sr-only" for="lookup-site">Search platform</label>
         <select id="lookup-site" name="site" class="platform-select"></select>
-        <button class="primary" type="submit">查詢</button>
+        <button class="primary" type="submit">Search</button>
       </form>
       <p id="lookup-status" class="form-status" role="status"></p>
       <div id="lookup-result" aria-live="polite"></div>
@@ -48,87 +48,87 @@
     <section class="community" aria-labelledby="community-title">
       <div class="section-header">
         <div class="section-title">
-          <h2 id="community-title">車友推薦 <span class="english" lang="en">Community picks</span></h2>
+          <h2 id="community-title">Community picks</h2>
           <span id="count" aria-live="polite"></span>
         </div>
         <div class="list-tools">
-          <label class="sr-only" for="filter">篩選推薦平台</label>
+          <label class="sr-only" for="filter">Filter picks by platform</label>
           <select id="filter" class="platform-select"></select>
-          <button id="add" class="primary" type="button"><span aria-hidden="true">＋</span>新增推薦</button>
+          <button id="add" class="primary" type="button"><span aria-hidden="true">+</span> Add a pick</button>
         </div>
       </div>
-      <p class="vote-rule">累積 3 個不同帳號投「不推薦」即自動下架。</p>
+      <p class="vote-rule">Three votes from different accounts remove a pick.</p>
       <p id="board-status" class="board-status" role="status"></p>
       <div id="cards" class="cards"></div>
-      <button id="more" class="secondary more" type="button" hidden>載入更多</button>
+      <button id="more" class="secondary more" type="button" hidden>Load more</button>
     </section>
   </main>
   <dialog id="add-dialog" aria-labelledby="dialog-title">
     <form id="add-form">
       <div class="dialog-header">
-        <h2 id="dialog-title">新增推薦</h2>
-        <button id="close-dialog" class="icon-button" type="button" aria-label="關閉">×</button>
+        <h2 id="dialog-title">Add a pick</h2>
+        <button id="close-dialog" class="icon-button" type="button" aria-label="Close">×</button>
       </div>
-      <label for="add-code">作品車號</label>
-      <input id="add-code" name="code" maxlength="24" autocomplete="off" spellcheck="false" placeholder="例如 JM1234567" required>
-      <label for="add-site">對應平台</label>
+      <label for="add-code">Work code</label>
+      <input id="add-code" name="code" maxlength="24" autocomplete="off" spellcheck="false" placeholder="e.g. JM1234567" required>
+      <label for="add-site">Platform</label>
       <select id="add-site" name="site" class="platform-select"></select>
       <div id="add-preview" aria-live="polite"></div>
       <p id="add-status" class="form-status" role="status"></p>
-      <button id="save" class="primary" type="submit">加入推薦</button>
+      <button id="save" class="primary" type="submit">Add pick</button>
     </form>
   </dialog>
   <dialog id="remove-dialog" aria-labelledby="remove-title">
     <form id="remove-form">
       <div class="dialog-header">
-        <h2 id="remove-title">直接下架推薦？</h2>
+        <h2 id="remove-title">Remove this pick?</h2>
       </div>
       <p id="remove-description"></p>
       <p id="remove-status" class="form-status" role="status"></p>
       <div class="remove-actions">
-        <button id="cancel-remove" class="secondary" type="button" autofocus>取消</button>
-        <button id="confirm-remove" class="primary" type="submit">確認下架</button>
+        <button id="cancel-remove" class="secondary" type="button" autofocus>Cancel</button>
+        <button id="confirm-remove" class="primary" type="submit">Remove pick</button>
       </div>
     </form>
   </dialog>
   <template id="account-template">
     <dialog class="account-dialog" aria-labelledby="account-heading">
       <div class="dialog-header">
-        <h2 id="account-heading">帳號</h2>
-        <button type="button" class="icon-button" aria-label="關閉">×</button>
+        <h2 id="account-heading">Account</h2>
+        <button type="button" class="icon-button" aria-label="Close">×</button>
       </div>
       <div class="account-member" hidden>
         <p></p>
-        <button type="button" class="secondary account-signout">登出</button>
+        <button type="button" class="secondary account-signout">Sign out</button>
       </div>
       <form class="account-form" method="post">
-        <label for="account-username">使用者名稱</label>
+        <label for="account-username">Username</label>
         <input id="account-username" name="username" autocomplete="username" required maxlength="24" autocapitalize="none" spellcheck="false">
-        <label for="account-password">密碼</label>
+        <label for="account-password">Password</label>
         <input id="account-password" name="password" type="password" autocomplete="current-password" required maxlength="72">
         <p class="account-register-hint" hidden></p>
-        <button type="submit" class="primary account-submit">登入</button>
-        <button type="button" class="secondary account-toggle">註冊站內帳號</button>
+        <button type="submit" class="primary account-submit">Sign in</button>
+        <button type="button" class="secondary account-toggle">Create an account</button>
       </form>
       <div class="account-providers">
-        <button type="button" class="secondary account-github">使用 GitHub 登入</button>
+        <button type="button" class="secondary account-github">Sign in with GitHub</button>
       </div>
       <section class="account-roster" aria-labelledby="roster-heading" hidden>
-        <h3 id="roster-heading" tabindex="-1">管理員名單</h3>
+        <h3 id="roster-heading" tabindex="-1">Administrators</h3>
         <ul></ul>
         <p role="status" class="form-status"></p>
       </section>
       <form class="account-grant" method="post" aria-labelledby="grant-heading" hidden>
-        <h3 id="grant-heading">新增管理員</h3>
-        <label for="grant-provider">對方的登入方式</label>
+        <h3 id="grant-heading">Add an administrator</h3>
+        <label for="grant-provider">Sign-in method</label>
         <select id="grant-provider" name="provider" required>
-          <option value="" disabled selected>選擇登入方式</option>
-          <option value="site">站內</option>
+          <option value="" disabled selected>Choose a sign-in method</option>
+          <option value="site">Site account</option>
           <option value="github">GitHub</option>
         </select>
-        <label for="grant-username">對方的使用者名稱</label>
+        <label for="grant-username">Username</label>
         <input id="grant-username" name="username" autocomplete="off" maxlength="39" autocapitalize="none" spellcheck="false" required>
-        <button type="submit" class="primary">授予管理員權限</button>
+        <button type="submit" class="primary">Grant admin access</button>
       </form>
       <p role="status" class="form-status account-status"></p>
     </dialog>

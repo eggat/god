@@ -1,11 +1,11 @@
 const usernamePattern = /^[a-z0-9_]{4,24}$/;
 const registrationPassword = /^[!-~]{8,72}$/;
-const passwordHint = '新密碼至少 8 字元，只接受英文字母、數字和半形符號';
+const passwordHint = 'New passwords must be at least 8 characters and use only English letters, digits, and ASCII symbols.';
 
 export function mountAccount(board) {
   const trigger = document.getElementById('account');
   trigger.hidden = false;
-  trigger.textContent = board.admin ? '管理員' : board.account ? '帳號' : '登入';
+  trigger.textContent = board.admin ? 'Admin' : board.account ? 'Account' : 'Sign in';
 
   const dialog = document.getElementById('account-template').content.firstElementChild.cloneNode(true);
   dialog.querySelector('.account-register-hint').textContent = passwordHint;
@@ -27,10 +27,10 @@ export function mountAccount(board) {
     registering = signUp;
     form.reset();
     status.textContent = '';
-    title.textContent = signUp ? '註冊帳號' : '帳號登入';
+    title.textContent = signUp ? 'Create an account' : 'Sign in';
     form.querySelector('.account-register-hint').hidden = !signUp;
-    form.querySelector('.account-submit').textContent = signUp ? '註冊並登入' : '登入';
-    form.querySelector('.account-toggle').textContent = signUp ? '返回登入' : '註冊站內帳號';
+    form.querySelector('.account-submit').textContent = signUp ? 'Create account and sign in' : 'Sign in';
+    form.querySelector('.account-toggle').textContent = signUp ? 'Back to sign in' : 'Create an account';
     form.elements.password.autocomplete = signUp ? 'new-password' : 'current-password';
   }
 
@@ -42,7 +42,7 @@ export function mountAccount(board) {
     grant.hidden = roster.hidden = !board.admin;
     grant.reset();
     if (board.account) {
-      title.textContent = board.admin ? '管理員帳號' : '我的帳號';
+      title.textContent = board.admin ? 'Admin account' : 'My account';
       member.querySelector('p').textContent = board.account;
     }
     dialog.showModal();
@@ -61,7 +61,7 @@ export function mountAccount(board) {
     try {
       await action();
     } catch (error) {
-      status.textContent = error.message || '操作失敗，請稍後再試。';
+      status.textContent = error.message || 'Something went wrong. Try again.';
     } finally {
       button.disabled = false;
     }
@@ -72,9 +72,9 @@ export function mountAccount(board) {
     const identity = document.createElement('div');
     const username = document.createElement('strong');
     const detail = document.createElement('span');
-    const provider = { site: '站內帳號', github: 'GitHub', other: '其他登入方式' }[admin.provider];
-    username.textContent = admin.username || '未提供使用者名稱';
-    detail.textContent = provider + (admin.is_self ? ' · 自己' : '');
+    const provider = { site: 'Site account', github: 'GitHub', other: 'Other sign-in method' }[admin.provider];
+    username.textContent = admin.username || 'No username available';
+    detail.textContent = provider + (admin.is_self ? ' · You' : '');
     identity.append(username, detail);
     row.append(identity);
     if (admin.is_self) return row;
@@ -82,16 +82,16 @@ export function mountAccount(board) {
     const revoke = document.createElement('button');
     revoke.type = 'button';
     revoke.className = 'secondary';
-    revoke.textContent = '取消權限';
-    revoke.setAttribute('aria-label', `取消 ${username.textContent}（${provider}）的管理員權限`);
+    revoke.textContent = 'Revoke access';
+    revoke.setAttribute('aria-label', `Revoke admin access for ${username.textContent} (${provider})`);
     revoke.addEventListener('click', () => run(revoke, async () => {
       const result = await board.revokeAdmin(admin.user_id).catch(() => null);
       const messages = {
-        revoked: `已取消「${username.textContent}」（${provider}）的管理員權限。`,
-        missing: '這個帳號已從管理員名單移除。',
-        self: '不能取消自己的管理員權限。'
+        revoked: `Admin access revoked for ${username.textContent} (${provider}).`,
+        missing: 'This account is no longer an administrator.',
+        self: 'You cannot revoke your own admin access.'
       };
-      status.textContent = Object.hasOwn(messages, result) ? messages[result] : '取消失敗，請確認管理員登入狀態。';
+      status.textContent = Object.hasOwn(messages, result) ? messages[result] : 'Could not revoke access. Sign in as an administrator.';
       if (result === 'revoked' || result === 'missing') {
         if (document.activeElement === revoke) roster.querySelector('h3').focus();
         await refreshRoster();
@@ -103,11 +103,11 @@ export function mountAccount(board) {
 
   async function refreshRoster() {
     const revision = ++rosterRevision;
-    rosterStatus.textContent = '正在載入管理員名單…';
+    rosterStatus.textContent = 'Loading administrators…';
     const admins = await board.listAdmins().catch(() => null);
     if (revision !== rosterRevision) return;
     rosterList.replaceChildren(...(admins || []).map(adminRow));
-    rosterStatus.textContent = admins ? '' : '無法載入管理員名單，請確認管理員登入狀態。';
+    rosterStatus.textContent = admins ? '' : 'Could not load administrators. Sign in as an administrator.';
   }
 
   form.addEventListener('submit', event => {
@@ -115,7 +115,7 @@ export function mountAccount(board) {
     const username = form.elements.username.value.trim().toLowerCase();
     const password = form.elements.password.value;
     if (!usernamePattern.test(username)) {
-      status.textContent = '請確認使用者名稱的格式。';
+      status.textContent = 'Check the username format.';
       return;
     }
     if (registering && !registrationPassword.test(password)) {
@@ -138,13 +138,13 @@ export function mountAccount(board) {
       run(grant.querySelector('button'), async () => {
         const result = await board.grantAdmin(provider, username).catch(() => null);
         const messages = {
-          granted: `${label}帳號「${username}」已成為管理員。`,
-          already_admin: `${label}帳號「${username}」已是管理員。`,
-          missing: '找不到可授權的帳號，請確認使用者名稱和登入方式。',
-          ambiguous: '有多筆符合的帳號，請確認對方的 GitHub 帳號資訊。',
-          invalid: '請確認使用者名稱的格式。'
+          granted: `Admin access granted to ${username} (${label}).`,
+          already_admin: `${username} (${label}) already has admin access.`,
+          missing: 'No eligible account found. Check the username and sign-in method.',
+          ambiguous: 'Multiple accounts match. Confirm the GitHub username.',
+          invalid: 'Check the username format.'
         };
-        status.textContent = Object.hasOwn(messages, result) ? messages[result] : '授權失敗，請確認管理員登入狀態。';
+        status.textContent = Object.hasOwn(messages, result) ? messages[result] : 'Could not grant access. Sign in as an administrator.';
         if (result === 'granted') {
           grant.reset();
           await refreshRoster();

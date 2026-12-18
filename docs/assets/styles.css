@@ -52,9 +52,7 @@ button:disabled { opacity: .65; cursor: default; }
   gap: 8px;
 }
 .brand { font-weight: 750; text-decoration: none; }
-.brand-mark, .brand-divider { color: var(--muted); }
-.brand-mark { font-size: 1.2em; }
-.english { font-size: .725rem; font-weight: 550; letter-spacing: .04em; color: var(--muted); margin-inline-start: .35em; }
+.brand-mark { color: var(--muted); font-size: 1.2em; }
 main { padding: 0 var(--gutter) 24px; }
 .search-section { padding: 22px 0; border-bottom: 1px solid var(--edge); }
 .community { padding-top: 20px; }
