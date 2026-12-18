@@ -99,16 +99,29 @@ returns boolean language sql stable security definer set search_path = '' as $$
 $$;
 
 -- Administrator delegation
+create or replace function ride_private.lock_admin_roster()
+returns uuid language plpgsql set search_path = '' as $$
+declare
+  actor uuid;
+begin
+  if not public.ride_is_admin() then raise exception 'Administrator required' using errcode = '42501'; end if;
+  -- Serialize roster changes so two administrators cannot revoke each other concurrently.
+  lock table ride_private.admin_account in share row exclusive mode;
+  actor := ride_private.current_member();
+  perform 1 from ride_private.admin_account a where a.user_id = actor for key share;
+  if not found then raise exception 'Administrator required' using errcode = '42501'; end if;
+  return actor;
+end
+$$;
+revoke all on function ride_private.lock_admin_roster() from public, anon, authenticated;
+
 create or replace function public.ride_grant_admin(p_provider text, p_username text)
 returns text language plpgsql security definer set search_path = '' as $$
 declare
-  actor uuid := ride_private.current_member();
+  actor uuid := ride_private.lock_admin_roster();
   username text := lower(btrim(p_username));
   matches uuid[];
 begin
-  perform 1 from ride_private.admin_account a where a.user_id = actor for key share;
-  if not found then raise exception 'Administrator required' using errcode = '42501'; end if;
-
   if not coalesce((p_provider = 'site' and username ~ '^[a-z0-9_]{4,24}$')
     or (p_provider = 'github' and username ~ '^[a-z0-9][a-z0-9-]{0,38}$'), false) then
     return 'invalid';
@@ -133,8 +146,52 @@ begin
   return 'already_admin';
 end
 $$;
+
+create or replace function public.ride_list_admins()
+returns table (user_id uuid, username text, provider text, is_self boolean)
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  actor uuid := ride_private.current_member();
+begin
+  if not exists (select 1 from ride_private.admin_account a where a.user_id = actor) then
+    raise exception 'Administrator required' using errcode = '42501';
+  end if;
+  return query
+    select a.user_id,
+      case when u.email like '%@accounts.night-ride.invalid' then split_part(u.email, '@', 1)
+        else github.username end,
+      case when u.email like '%@accounts.night-ride.invalid' then 'site'
+        when github.connected then 'github' else 'other' end,
+      a.user_id = actor
+    from ride_private.admin_account a
+    join auth.users u on u.id = a.user_id
+    left join lateral (
+      select true as connected,
+        coalesce(nullif(i.identity_data->>'user_name', ''), nullif(i.identity_data->>'preferred_username', '')) as username
+      from auth.identities i where i.user_id = u.id and i.provider = 'github'
+      order by i.created_at limit 1
+    ) github on true
+    order by (a.user_id = actor) desc, 2 nulls last, a.user_id;
+end
+$$;
+
+create or replace function public.ride_revoke_admin(p_user_id uuid)
+returns text language plpgsql security definer set search_path = '' as $$
+declare
+  actor uuid := ride_private.lock_admin_roster();
+begin
+  if p_user_id = actor then return 'self'; end if;
+  delete from ride_private.admin_account a where a.user_id = p_user_id;
+  if found then return 'revoked'; end if;
+  return 'missing';
+end
+$$;
+
 revoke all on function public.ride_grant_admin(text, text) from public, anon, authenticated;
-grant execute on function public.ride_grant_admin(text, text) to authenticated;
+revoke all on function public.ride_list_admins() from public, anon, authenticated;
+revoke all on function public.ride_revoke_admin(uuid) from public, anon, authenticated;
+grant execute on function public.ride_grant_admin(text, text), public.ride_list_admins(),
+  public.ride_revoke_admin(uuid) to authenticated;
 -- End administrator delegation
 
 drop function if exists public.ride_list(text, integer, integer);

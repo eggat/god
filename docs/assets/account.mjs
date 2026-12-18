@@ -12,12 +12,16 @@ export function mountAccount(board) {
   document.body.append(dialog);
 
   const form = dialog.querySelector('.account-form');
-  const status = dialog.querySelector('[role="status"]');
+  const status = dialog.querySelector('.account-status');
   const title = dialog.querySelector('h2');
   const oauth = dialog.querySelector('.account-providers');
   const member = dialog.querySelector('.account-member');
   const grant = dialog.querySelector('.account-grant');
+  const roster = dialog.querySelector('.account-roster');
+  const rosterList = roster.querySelector('ul');
+  const rosterStatus = roster.querySelector('[role="status"]');
   let registering = false;
+  let rosterRevision = 0;
 
   function mode(signUp) {
     registering = signUp;
@@ -35,13 +39,14 @@ export function mountAccount(board) {
     mode(false);
     member.hidden = !board.account;
     form.hidden = oauth.hidden = Boolean(board.account);
-    grant.hidden = !board.admin;
+    grant.hidden = roster.hidden = !board.admin;
     grant.reset();
     if (board.account) {
       title.textContent = board.admin ? '管理員帳號' : '我的帳號';
       member.querySelector('p').textContent = board.account;
     }
     dialog.showModal();
+    if (board.admin) refreshRoster();
   });
 
   dialog.querySelector('.icon-button').addEventListener('click', () => dialog.close());
@@ -60,6 +65,49 @@ export function mountAccount(board) {
     } finally {
       button.disabled = false;
     }
+  }
+
+  function adminRow(admin) {
+    const row = document.createElement('li');
+    const identity = document.createElement('div');
+    const username = document.createElement('strong');
+    const detail = document.createElement('span');
+    const provider = { site: '站內帳號', github: 'GitHub', other: '其他登入方式' }[admin.provider];
+    username.textContent = admin.username || '未提供使用者名稱';
+    detail.textContent = provider + (admin.is_self ? ' · 自己' : '');
+    identity.append(username, detail);
+    row.append(identity);
+    if (admin.is_self) return row;
+
+    const revoke = document.createElement('button');
+    revoke.type = 'button';
+    revoke.className = 'secondary';
+    revoke.textContent = '取消權限';
+    revoke.setAttribute('aria-label', `取消 ${username.textContent}（${provider}）的管理員權限`);
+    revoke.addEventListener('click', () => run(revoke, async () => {
+      const result = await board.revokeAdmin(admin.user_id).catch(() => null);
+      const messages = {
+        revoked: `已取消「${username.textContent}」（${provider}）的管理員權限。`,
+        missing: '這個帳號已從管理員名單移除。',
+        self: '不能取消自己的管理員權限。'
+      };
+      status.textContent = Object.hasOwn(messages, result) ? messages[result] : '取消失敗，請確認管理員登入狀態。';
+      if (result === 'revoked' || result === 'missing') {
+        if (document.activeElement === revoke) roster.querySelector('h3').focus();
+        await refreshRoster();
+      }
+    }));
+    row.append(revoke);
+    return row;
+  }
+
+  async function refreshRoster() {
+    const revision = ++rosterRevision;
+    rosterStatus.textContent = '正在載入管理員名單…';
+    const admins = await board.listAdmins().catch(() => null);
+    if (revision !== rosterRevision) return;
+    rosterList.replaceChildren(...(admins || []).map(adminRow));
+    rosterStatus.textContent = admins ? '' : '無法載入管理員名單，請確認管理員登入狀態。';
   }
 
   form.addEventListener('submit', event => {
@@ -97,7 +145,10 @@ export function mountAccount(board) {
           invalid: '請確認使用者名稱的格式。'
         };
         status.textContent = Object.hasOwn(messages, result) ? messages[result] : '授權失敗，請確認管理員登入狀態。';
-        if (result === 'granted') grant.reset();
+        if (result === 'granted') {
+          grant.reset();
+          await refreshRoster();
+        }
       });
     });
   }

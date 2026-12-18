@@ -5,7 +5,13 @@
 .account-dialog .account-providers { display: grid; gap: .75rem; }
 .account-dialog label { font-size: .9rem; font-weight: 600; }
 .account-dialog .account-providers,
+.account-dialog .account-roster,
 .account-dialog .account-grant { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--edge); }
+.account-roster ul { list-style: none; padding: 0; margin: .5rem 0 0; }
+.account-roster li { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .5rem 0; }
+.account-roster li div { min-width: 0; overflow-wrap: anywhere; }
+.account-roster li span { display: block; color: var(--muted); font-size: .85rem; }
+.account-roster li button { flex-shrink: 0; }
 .account-register-hint, .account-member p { font-size: .9rem; }
 .account-register-hint { color: var(--muted); }
 .account-dialog .form-status { margin-top: .75rem; }

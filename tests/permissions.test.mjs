@@ -72,6 +72,8 @@ test('guests can read the board and cannot write or see private records', async 
   await assert.rejects(database.query('select github_id from ride_private.votes'), /permission denied/);
   await assert.rejects(database.query('select public.ride_reserve_registration()'), /permission denied/);
   await assert.rejects(database.query("select public.ride_grant_admin('site', 'sample')"), /permission denied/);
+  await assert.rejects(database.query('select * from public.ride_list_admins()'), /permission denied/);
+  await assert.rejects(database.query('select public.ride_revoke_admin(null)'), /permission denied/);
 });
 
 test('the existing admin can grant a distinct account by login method, with live sessions and no duplicate grants', async t => {
@@ -131,6 +133,40 @@ test('writes need a confirmed user and a live session belonging to that user', a
   await database.query('delete from auth.sessions where id = $1', [active.session_id]);
   await asRole(database, 'authenticated', active);
   await assert.rejects(database.query("select public.ride_vote(1)"), /Sign-in required/);
+});
+
+test('the roster distinguishes same-name admins and only allows a current admin to revoke someone else', async t => {
+  const database = await setup(t);
+  const first = await account(database, { admin: true, email: 'sample@accounts.night-ride.invalid' });
+  const second = await account(database, { admin: true });
+  const member = await account(database);
+  await database.query(`insert into auth.identities (user_id, provider, provider_id, identity_data)
+    values ($1, 'github', '1', '{"user_name":"sample"}')`, [second.sub]);
+  const list = () => database.query('select * from public.ride_list_admins()');
+  const revoke = target => scalar(database, 'select public.ride_revoke_admin($1)', [target]);
+
+  await asRole(database, 'authenticated', member);
+  await assert.rejects(list(), /Administrator required/);
+  await assert.rejects(revoke(first.sub), /Administrator required/);
+
+  await asRole(database, 'authenticated', first);
+  assert.deepEqual((await list()).rows, [
+    { user_id: first.sub, username: 'sample', provider: 'site', is_self: true },
+    { user_id: second.sub, username: 'sample', provider: 'github', is_self: false }
+  ]);
+  assert.equal(await revoke(first.sub), 'self');
+  assert.equal(await revoke(second.sub), 'revoked');
+  assert.equal(await revoke(second.sub), 'missing');
+  assert.equal(await revoke(first.sub), 'self');
+  assert.equal((await list()).rows.length, 1);
+
+  await asRole(database, 'authenticated', second);
+  assert.equal(await scalar(database, 'select public.ride_is_admin()'), false);
+  assert.equal(await scalar(database, "select public.ride_add('jmcomic','601','Member recommendation')"), 'added');
+  await assert.rejects(list(), /Administrator required/);
+  await assert.rejects(revoke(first.sub), /Administrator required/);
+  await assert.rejects(database.query("select public.ride_grant_admin('github', 'sample')"), /Administrator required/);
+  await assert.rejects(database.query('select public.ride_remove(1)'), /Administrator required/);
 });
 
 test('moderation access stops after sign-out, and a relisted work starts with zero votes', async t => {
