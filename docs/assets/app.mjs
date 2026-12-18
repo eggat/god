@@ -165,9 +165,16 @@ function recommendation(row) {
   const result = { ...row, url: platforms[row.site].url(row.code) };
   const card = artworkCard(result, 'card', row.title);
   observer.observe(card.cover);
-  const actions = element('div', 'card-actions');
-  const voteLabel = () => (row.voted ? '取消不推薦 ' : '不推薦 ') + row.votes + '/3';
-  const vote = element('button', 'secondary', voteLabel());
+  const actions = element('div', board.admin ? 'card-actions card-actions-admin' : 'card-actions');
+  const vote = element('button', 'secondary card-vote');
+  const voteLabel = element('span', '');
+  const voteCount = element('span', 'card-vote-count');
+  vote.append(voteLabel, ' ', voteCount);
+  function updateVoteLabel() {
+    voteLabel.textContent = row.voted ? '取消不推薦' : '不推薦';
+    voteCount.textContent = row.votes + '/3';
+  }
+  updateVoteLabel();
   vote.addEventListener('click', async () => {
     if (!requireAccount()) return;
     vote.disabled = true;
@@ -185,7 +192,7 @@ function recommendation(row) {
       }
       row.voted = voted;
       row.votes = votes;
-      vote.textContent = voteLabel();
+      updateVoteLabel();
       notify(voted ? '已送出不推薦。' : '已取消不推薦。');
     } catch {
       notify('投票失敗，請稍後再試。');
@@ -193,7 +200,7 @@ function recommendation(row) {
       if (vote.isConnected) vote.disabled = false;
     }
   });
-  actions.append(link(result.url, '開啟 ↗'), vote);
+  actions.append(link(result.url, '開啟'), vote);
   if (board.admin) {
     const remove = element('button', 'secondary', '直接下架');
     remove.addEventListener('click', () => {
