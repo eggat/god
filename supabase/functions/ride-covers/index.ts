@@ -170,13 +170,21 @@ Deno.serve(async request => {
 
   try {
     const response = await fetch(sources[site](code), { redirect: 'error', signal: AbortSignal.timeout(5000) });
-    if (!response.ok || response.headers.get('cf-mitigated') === 'challenge') {
+    const challenge = response.headers.get('cf-mitigated') === 'challenge';
+    if (!response.ok || challenge) {
       await response.body?.cancel();
+      if (site === 'jmcomic' && response.status !== 404) {
+        console.warn('JM metadata upstream response', { status: response.status, challenge });
+      }
       return send(response.status === 404 ? 404 : 502);
     }
     const artwork = await readArtwork(site, code, response);
+    if (site === 'jmcomic' && !artwork?.title) console.warn('JM metadata did not identify a work title');
     return artwork && (artwork.title || artwork.covers.length) ? send(200, artwork) : send(502);
-  } catch {
+  } catch (error) {
+    if (site === 'jmcomic') {
+      console.warn('JM metadata request failed', { reason: error instanceof Error ? error.name : 'unknown' });
+    }
     return send(502);
   }
 });
