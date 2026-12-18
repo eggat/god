@@ -91,7 +91,12 @@ function artworkCard(result, className, fallbackTitle = '') {
   cover.setAttribute('aria-label', '開啟 ' + meta);
   const placeholder = element('span', '', '縮圖暫無');
   cover.append(placeholder);
-  const title = element('h3', '', fallbackTitle || '作品標題暫無');
+  const title = element('h3');
+  function showTitle(value) {
+    title.textContent = value || '作品標題暫無';
+    if (className === 'card') title.title = value || '';
+  }
+  showTitle(fallbackTitle);
   const body = element('div', className === 'card' ? 'card-body' : '');
   body.append(element('p', 'platform-name', meta), title);
   container.append(cover, body);
@@ -118,7 +123,7 @@ function artworkCard(result, className, fallbackTitle = '') {
     let sourceTitle = '';
     const community = isJm && !fallbackTitle
       ? getCommunityJmTitle(result.code).then(value => {
-          if (!sourceTitle && value && container.isConnected) title.textContent = value;
+          if (!sourceTitle && value && container.isConnected) showTitle(value);
         })
       : null;
     if (isJm) showCover(platforms.jmcomic.covers(result.code));
@@ -126,7 +131,7 @@ function artworkCard(result, className, fallbackTitle = '') {
     const artwork = await getArtwork(result.site, result.code);
     if (container.isConnected && artwork.title) {
       sourceTitle = artwork.title;
-      title.textContent = sourceTitle;
+      showTitle(sourceTitle);
     }
     if (!isJm) showCover(artwork.covers);
     await community;
