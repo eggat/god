@@ -169,7 +169,15 @@ Deno.serve(async request => {
   if (!site || !Object.hasOwn(sources, site) || !/^[1-9][0-9]{0,11}$/.test(code)) return send(400);
 
   try {
-    const response = await fetch(sources[site](code), { redirect: 'error', signal: AbortSignal.timeout(5000) });
+    const headers = site === 'jmcomic' ? {
+      Accept: 'text/html',
+      'User-Agent': 'NightRide/1.0 (+https://eggat.github.io/god/)'
+    } : undefined;
+    const response = await fetch(sources[site](code), {
+      headers,
+      redirect: 'error',
+      signal: AbortSignal.timeout(5000)
+    });
     const challenge = response.headers.get('cf-mitigated') === 'challenge';
     if (!response.ok || challenge) {
       await response.body?.cancel();
