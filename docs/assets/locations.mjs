@@ -1,4 +1,4 @@
-import { supabaseUrl } from './config.mjs?v=20261218';
+import { supabaseUrl, supabasePublishableKey } from './config.mjs?v=20261218';
 
 export const platforms = {
   nhentai: {
@@ -27,9 +27,10 @@ export const platforms = {
 
 // Multiple cards and a lookup can request the same title at the same time.
 const pendingArtwork = new Map();
+const artworkCode = /^[1-9][0-9]{0,11}$/;
 
 export async function getArtwork(site, code) {
-  if (!Object.hasOwn(platforms, site) || !/^[1-9][0-9]{0,11}$/.test(code)) return { title: '', covers: [] };
+  if (!Object.hasOwn(platforms, site) || !artworkCode.test(code)) return { title: '', covers: [] };
   const key = site + ':' + code;
   if (!pendingArtwork.has(key)) {
     const pending = loadArtwork(site, code).finally(() => pendingArtwork.delete(key));
@@ -60,6 +61,25 @@ async function loadArtwork(site, code) {
     };
   } catch {
     return fallback;
+  }
+}
+
+export async function getCommunityJmTitle(code) {
+  if (!artworkCode.test(code) || !supabaseUrl || !supabasePublishableKey) return '';
+  try {
+    const response = await fetch(new URL('/rest/v1/rpc/ride_jm_title', supabaseUrl), {
+      method: 'POST',
+      headers: { apikey: supabasePublishableKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_code: code }),
+      credentials: 'omit',
+      redirect: 'error',
+      signal: AbortSignal.timeout(4000)
+    });
+    if (!response.ok) return '';
+    const title = await response.json();
+    return typeof title === 'string' ? title : '';
+  } catch {
+    return '';
   }
 }
 

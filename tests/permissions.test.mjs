@@ -91,12 +91,18 @@ test('moderation access stops after sign-out, and a relisted work starts with ze
   assert.equal(await scalar(database, 'select public.ride_vote(1)'), 'voted');
   await assert.rejects(database.query("select public.ride_remove(1)"), /Administrator required/);
 
+  await asRole(database, 'anon');
+  assert.equal(await scalar(database, "select public.ride_jm_title('202')"), 'Example');
   await asRole(database, 'authenticated', moderator);
   assert.equal(await scalar(database, 'select public.ride_remove(1)'), 'removed');
+  await asRole(database, 'anon');
+  assert.equal(await scalar(database, "select public.ride_jm_title('202')"), null);
   await asRole(database, 'authenticated', member);
-  assert.equal(await scalar(database, "select public.ride_add('jmcomic','202','Example')"), 'added');
+  assert.equal(await scalar(database, "select public.ride_add('jmcomic','202','Updated example')"), 'added');
   assert.equal(await scalar(database, 'select votes from public.ride_list(null,null,10)'), 0);
   assert.equal(await scalar(database, 'select public.ride_vote(1)'), 'missing');
+  await asRole(database, 'anon');
+  assert.equal(await scalar(database, "select public.ride_jm_title('202')"), 'Updated example');
 
   await database.exec('reset role');
   await database.query('delete from auth.sessions where id = $1', [moderator.session_id]);

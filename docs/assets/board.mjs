@@ -51,7 +51,6 @@ export async function connectBoard() {
         if (error) throw error;
       },
       list: (site, before) => rpc('ride_list', { p_site: site, p_before: before, p_limit: pageSize + 1 }),
-      jmTitle: code => rpc('ride_jm_title', { p_code: code }),
       add: (site, code, title) => rpc('ride_add', { p_site: site, p_code: code, p_title: title || null }),
       remove: id => rpc('ride_remove', { p_id: id }),
       vote: id => rpc('ride_vote', { p_id: id })

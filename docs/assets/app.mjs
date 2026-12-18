@@ -1,5 +1,5 @@
-import { platforms, resolveCode, getArtwork } from './locations.mjs?v=20261218-2';
-import { connectBoard, pageSize } from './board.mjs?v=20261218-7';
+import { platforms, resolveCode, getArtwork, getCommunityJmTitle } from './locations.mjs?v=20261218-3';
+import { connectBoard, pageSize } from './board.mjs?v=20261218-8';
 import { mountAccount } from './account.mjs?v=20261218-9';
 
 if (window.top !== window.self) {
@@ -116,10 +116,10 @@ function artworkCard(result, className, fallbackTitle = '') {
   cover.loadArtwork = async () => {
     const isJm = result.site === 'jmcomic';
     let sourceTitle = '';
-    const community = isJm && !fallbackTitle && board?.jmTitle
-      ? board.jmTitle(result.code).then(value => {
+    const community = isJm && !fallbackTitle
+      ? getCommunityJmTitle(result.code).then(value => {
           if (!sourceTitle && value && container.isConnected) title.textContent = value;
-        }).catch(() => {})
+        })
       : null;
     if (isJm) showCover(platforms.jmcomic.covers(result.code));
 
