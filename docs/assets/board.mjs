@@ -1,4 +1,5 @@
 import { supabaseUrl, supabasePublishableKey } from './config.mjs?v=20261218';
+import { authClientOptions } from './auth-client.mjs?v=20261218';
 
 const demoKey = 'ride-preview-account';
 const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
@@ -9,7 +10,7 @@ export async function connectBoard() {
   if (!local && supabaseUrl && supabasePublishableKey) {
     const createClient = globalThis.supabase?.createClient;
     if (!createClient) throw new Error('帳號服務目前無法載入。');
-    const client = createClient(supabaseUrl, supabasePublishableKey, { auth: { flowType: 'pkce' } });
+    const client = createClient(supabaseUrl, supabasePublishableKey, authClientOptions(supabaseUrl));
 
     async function rpc(name, params) {
       const { data, error } = await client.rpc(name, params);
