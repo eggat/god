@@ -2,24 +2,24 @@ import { supabaseUrl, supabasePublishableKey } from './config.mjs?v=20261218';
 
 export const platforms = {
   nhentai: {
-    label: 'N · nhentai',
+    label: 'N 站 · nhentai',
     url: code => 'https://nhentai.net/g/' + code + '/',
     covers: code => getArtwork('nhentai', code).then(artwork => artwork.covers)
   },
   wnacg: {
-    label: 'W · Wnacg',
+    label: 'W 站 · Wnacg',
     url: code => 'https://www.wnacg.com/photos-slide-aid-' + code + '.html',
     covers: code => getArtwork('wnacg', code).then(artwork => artwork.covers)
   },
   jmcomic: {
-    label: 'JM · JMComic',
+    label: 'JM · 禁漫',
     url: code => 'https://18comic.vip/photo/' + code,
     covers: code => ['cdn-msp', 'cdn-msp3'].map(
       host => 'https://' + host + '.18comic.vip/media/albums/' + code + '.jpg'
     )
   },
   pixiv: {
-    label: 'P · Pixiv',
+    label: 'P 站 · Pixiv',
     url: code => 'https://www.pixiv.net/artworks/' + code,
     covers: code => ['https://embed.pixiv.net/decorate.php?illust_id=' + code]
   }
@@ -94,16 +94,16 @@ const prefixes = new Map([
 export function resolveCode(input, selected = 'auto') {
   const match = input.normalize('NFKC').trim().toUpperCase().match(/^([A-Z]+[\s#:_-]*)?(\d{1,12})$/);
   if (!match || (match[1] && !prefixes.has(match[1].replace(/[\s#:_-]+$/, '')))) {
-    throw new Error('Enter 1 to 12 digits, with an optional N, W, JM, or P prefix.');
+    throw new Error('請輸入 1 至 12 位數字，或加上 N、W、JM、P 平台前綴。');
   }
   const code = match[2].replace(/^0+/, '');
-  if (!code) throw new Error('Enter a code greater than zero.');
+  if (!code) throw new Error('請輸入大於 0 的車號。');
   const prefixed = match[1] && prefixes.get(match[1].replace(/[\s#:_-]+$/, ''));
   if (selected !== 'auto' && prefixed && selected !== prefixed) {
-    throw new Error('The code prefix does not match the platform. Select Auto-detect or the matching platform.');
+    throw new Error('車號前綴與選擇的平台不同，請選擇自動判斷或對應平台。');
   }
   const inferred = code.length >= 8 ? 'pixiv' : code.length === 7 ? 'jmcomic' : 'nhentai';
   const site = selected === 'auto' ? prefixed || inferred : selected;
-  if (!Object.hasOwn(platforms, site)) throw new Error('Select a valid platform.');
+  if (!Object.hasOwn(platforms, site)) throw new Error('請選擇有效的平台。');
   return { site, code, url: platforms[site].url(code) };
 }

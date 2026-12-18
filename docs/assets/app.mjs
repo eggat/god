@@ -1,13 +1,13 @@
-import { platforms, resolveCode, getArtwork, getCommunityJmTitle } from './locations.mjs?v=20261218-5';
-import { connectBoard, pageSize } from './board.mjs?v=20261218-11';
-import { mountAccount } from './account.mjs?v=20261218-12';
+import { platforms, resolveCode, getArtwork, getCommunityJmTitle } from './locations.mjs?v=20261218-6';
+import { connectBoard, pageSize } from './board.mjs?v=20261218-12';
+import { mountAccount } from './account.mjs?v=20261218-13';
 
 if (window.top !== window.self) {
   const open = document.createElement('a');
   open.href = new URL('.', location.href).href;
   open.target = '_blank';
   open.rel = 'noopener noreferrer';
-  open.textContent = 'Open Heavenbound';
+  open.textContent = '開啟 Heavenbound';
   document.body.replaceChildren(open);
   throw new Error('Heavenbound requires a top-level page');
 }
@@ -28,14 +28,14 @@ let toastTimer;
 
 for (const id of ['lookup-site', 'add-site', 'filter']) {
   const select = byId(id);
-  select.add(new Option(id === 'filter' ? 'All platforms' : 'Auto-detect', id === 'filter' ? '' : 'auto'));
+  select.add(new Option(id === 'filter' ? '所有平台' : '自動判斷', id === 'filter' ? '' : 'auto'));
   for (const [site, platform] of Object.entries(platforms)) select.add(new Option(platform.label, site));
 }
 
 const themeButton = byId('theme');
 function updateTheme() {
   const dark = document.documentElement.dataset.theme === 'dark';
-  themeButton.title = dark ? 'Switch to light mode' : 'Switch to dark mode';
+  themeButton.title = dark ? '切換為淺色模式' : '切換為深色模式';
   themeButton.setAttribute('aria-label', themeButton.title);
   themeButton.firstElementChild.textContent = dark ? '☀' : '☾';
 }
@@ -88,10 +88,10 @@ function artworkCard(result, className, fallbackTitle = '') {
   const meta = platforms[result.site].label + ' · #' + result.code;
   const cover = link(result.url, '');
   cover.className = 'cover';
-  cover.setAttribute('aria-label', 'Open ' + meta);
-  const placeholder = element('span', '', 'No cover available');
+  cover.setAttribute('aria-label', '開啟 ' + meta);
+  const placeholder = element('span', '', '縮圖暫無');
   cover.append(placeholder);
-  const title = element('h3', '', fallbackTitle || 'Title unavailable');
+  const title = element('h3', '', fallbackTitle || '作品標題暫無');
   const body = element('div', className === 'card' ? 'card-body' : '');
   body.append(element('p', 'platform-name', meta), title);
   container.append(cover, body);
@@ -145,9 +145,9 @@ lookup.addEventListener('submit', event => {
   try {
     const result = formCode(lookup);
     const card = artworkCard(result, 'lookup-card');
-    card.body.append(link(result.url, 'Open work ↗'));
+    card.body.append(link(result.url, '開啟作品 ↗'));
     output.append(card.container);
-    status.textContent = 'Looking up the work…';
+    status.textContent = '正在查詢作品資料…';
     card.cover.loadArtwork().finally(() => { if (current === lookupRevision) status.textContent = ''; });
   } catch (error) {
     status.textContent = error.message;
@@ -157,7 +157,7 @@ lookup.addEventListener('submit', event => {
 function requireAccount() {
   if (board?.account) return true;
   if (board?.mode === 'cloud') byId('account').click();
-  else notify('Community picks are unavailable.');
+  else notify('推薦服務尚未連線。');
   return false;
 }
 
@@ -166,7 +166,7 @@ function recommendation(row) {
   const card = artworkCard(result, 'card', row.title);
   observer.observe(card.cover);
   const actions = element('div', 'card-actions');
-  const vote = element('button', 'secondary', (row.voted ? 'Voted ' : 'Vote to remove ') + row.votes + '/3');
+  const vote = element('button', 'secondary', (row.voted ? '已投票 ' : '不推薦 ') + row.votes + '/3');
   vote.disabled = row.voted;
   vote.addEventListener('click', async () => {
     if (!requireAccount()) return;
@@ -174,21 +174,21 @@ function recommendation(row) {
     try {
       const result = await board.vote(row.id);
       if (result === 'rate_limited') {
-        notify('Too many votes. Try again later.');
+        notify('投票太頻繁，請稍後再試。');
         return;
       }
-      notify(result === 'removed' ? 'Pick removed.' : result === 'missing' ? 'This pick has already been removed.' :
-        result === 'duplicate' ? 'You have already voted on this pick.' : 'Vote recorded.');
+      notify(result === 'removed' ? '推薦已下架。' : result === 'missing' ? '這筆推薦已下架。' :
+        result === 'duplicate' ? '你已投過這筆推薦。' : '已送出不推薦。');
       await refresh();
     } catch {
-      notify('Could not submit your vote. Try again.');
+      notify('投票失敗，請稍後再試。');
     } finally {
       if (vote.isConnected) vote.disabled = false;
     }
   });
-  actions.append(link(result.url, 'Open ↗'), vote);
+  actions.append(link(result.url, '開啟 ↗'), vote);
   if (board.admin) {
-    const remove = element('button', 'secondary', 'Remove pick');
+    const remove = element('button', 'secondary', '直接下架');
     remove.addEventListener('click', () => {
       removeId = row.id;
       byId('remove-description').textContent = card.title.textContent + ' · #' + row.code;
@@ -217,12 +217,12 @@ async function refresh(append = false) {
     if (!append) clearCards();
     rows = append ? [...rows, ...next] : next;
     cards.append(...next.map(recommendation));
-    if (!rows.length) cards.append(element('p', 'empty', 'No picks yet.'));
+    if (!rows.length) cards.append(element('p', 'empty', '目前沒有推薦。'));
     more.hidden = result.length <= pageSize;
-    byId('count').textContent = `${rows.length} ${rows.length === 1 ? 'pick' : 'picks'}`;
-    byId('board-status').textContent = board.mode === 'local' ? 'Local preview' : '';
+    byId('count').textContent = rows.length + ' 筆';
+    byId('board-status').textContent = board.mode === 'local' ? '本機測試模式' : '';
   } catch {
-    if (request === revision) byId('board-status').textContent = 'Could not load picks. Try again later.';
+    if (request === revision) byId('board-status').textContent = '推薦載入失敗，請稍後重試。';
   } finally {
     if (request === revision) more.disabled = false;
   }
@@ -237,12 +237,12 @@ byId('add').addEventListener('click', () => {
   addDialog.showModal();
   byId('add-code').focus();
 });
-byId('add-preview').append(element('label', '', 'Work title (if unavailable from the source)'));
+byId('add-preview').append(element('label', '', '作品標題（來源未提供時請補填）'));
 byId('add-preview').firstElementChild.htmlFor = 'add-title';
 const titleInput = element('input', '');
 titleInput.id = 'add-title';
 titleInput.maxLength = 200;
-titleInput.placeholder = 'Title as shown on the source';
+titleInput.placeholder = '可自動取得時會使用來源標題';
 byId('add-preview').append(titleInput);
 byId('close-dialog').addEventListener('click', () => addDialog.close());
 addForm.addEventListener('submit', async event => {
@@ -255,32 +255,32 @@ addForm.addEventListener('submit', async event => {
     return;
   }
   save.disabled = true;
-  status.textContent = 'Checking work details…';
+  status.textContent = '正在確認作品資料…';
   try {
     const artwork = await getArtwork(result.site, result.code);
     const current = formCode(addForm);
     if (!addDialog.open || current.site !== result.site || current.code !== result.code) return;
     const title = artwork.title || titleInput.value.trim();
     if (!title) {
-      status.textContent = 'The source could not provide a title. Enter it to continue.';
+      status.textContent = '來源目前未提供作品標題，請補填後再送出。';
       titleInput.focus();
       return;
     }
     const added = await board.add(result.site, result.code, title);
     if (added === 'rate_limited') {
-      status.textContent = 'Too many picks submitted. Try again later.';
+      status.textContent = '新增推薦太頻繁，請稍後再試。';
       return;
     }
     if (added !== 'added') {
-      status.textContent = 'This work is already in Community picks.';
+      status.textContent = '這個平台的車號已經在推薦區。';
       return;
     }
     addDialog.close();
     filter.value = '';
-    notify('Pick added.');
+    notify('已加入推薦。');
     await refresh();
   } catch {
-    status.textContent = 'Could not add the pick. Try again.';
+    status.textContent = '新增失敗，請稍後再試。';
   } finally {
     save.disabled = false;
   }
@@ -294,10 +294,10 @@ byId('remove-form').addEventListener('submit', async event => {
   try {
     const result = await board.remove(removeId);
     removeDialog.close();
-    notify(result === 'removed' ? 'Pick removed.' : 'This pick has already been removed.');
+    notify(result === 'removed' ? '推薦已下架。' : '這筆推薦已下架。');
     await refresh();
   } catch {
-    byId('remove-status').textContent = 'Could not remove the pick. Sign in as an administrator.';
+    byId('remove-status').textContent = '下架失敗，請確認管理員登入。';
   } finally {
     button.disabled = false;
   }
@@ -308,11 +308,11 @@ more.addEventListener('click', () => refresh(true));
 const demo = byId('demo-account');
 demo.addEventListener('change', () => { board.setAccount(demo.value); refresh(); });
 
-byId('board-status').textContent = 'Loading picks…';
+byId('board-status').textContent = '正在載入推薦…';
 try {
   board = await connectBoard();
   if (board.mode === 'off') {
-    byId('board-status').textContent = 'Community picks are unavailable.';
+    byId('board-status').textContent = '推薦服務尚未連線。';
   } else {
     if (board.mode === 'local') {
       demo.hidden = false;
@@ -320,12 +320,12 @@ try {
     } else {
       mountAccount(board);
       if (new URLSearchParams(location.search).has('error')) {
-        notify('Sign-in did not finish. Try again.');
+        notify('登入未完成，請再試一次。');
         history.replaceState(null, '', location.pathname);
       }
     }
     await refresh();
   }
 } catch {
-  byId('board-status').textContent = 'Community picks are unavailable.';
+  byId('board-status').textContent = '推薦服務目前無法連線。';
 }

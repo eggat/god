@@ -9,7 +9,7 @@ const accountDomain = '@accounts.night-ride.invalid';
 export async function connectBoard() {
   if (!local && supabaseUrl && supabasePublishableKey) {
     const createClient = globalThis.supabase?.createClient;
-    if (!createClient) throw new Error('Could not load the account service.');
+    if (!createClient) throw new Error('帳號服務目前無法載入。');
     const client = createClient(supabaseUrl, supabasePublishableKey, authClientOptions(supabaseUrl));
 
     async function rpc(name, params) {
@@ -25,7 +25,7 @@ export async function connectBoard() {
     return {
       mode: 'cloud',
       admin,
-      account: localName || user?.user_metadata?.user_name || (user ? 'Signed in' : ''),
+      account: localName || user?.user_metadata?.user_name || (user ? '已登入' : ''),
       async signIn() {
         const requested = await client.auth.signInWithOAuth({
           provider: 'github',
@@ -35,7 +35,7 @@ export async function connectBoard() {
       },
       async signInWithPassword(username, password) {
         const { error } = await client.auth.signInWithPassword({ email: username + accountDomain, password });
-        if (error) throw new Error('Could not sign in. Check your username and password.');
+        if (error) throw new Error('登入失敗，請確認帳號及密碼。');
       },
       async register(username, password) {
         const response = await fetch(new URL('/functions/v1/ride-register', supabaseUrl), {
@@ -43,8 +43,8 @@ export async function connectBoard() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ username, password })
         });
-        if (response.status === 429) throw new Error('The registration limit has been reached. Try again later.');
-        if (!response.ok) throw new Error('Could not create the account. Try another username or try again later.');
+        if (response.status === 429) throw new Error('目前已達註冊上限，請稍後再試。');
+        if (!response.ok) throw new Error('註冊未完成，請換一個使用者名稱或稍後再試。');
       },
       async signOut() {
         const { error } = await client.auth.signOut({ scope: 'local' });
@@ -70,7 +70,7 @@ export async function connectBoard() {
       headers: { 'X-Preview-Account': getAccount(), 'Content-Type': 'application/json' },
       body: data && JSON.stringify(data)
     });
-    if (!response.ok) throw new Error('Local picks are temporarily unavailable.');
+    if (!response.ok) throw new Error('本機推薦服務暫時無法使用。');
     return response.json();
   }
 
