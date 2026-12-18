@@ -10,10 +10,10 @@
   <title>老司機 | 上車嘍</title>
   <link rel="icon" href="./assets/favicon.svg?v=20261218" type="image/svg+xml">
   <link rel="stylesheet" href="./assets/styles.css?v=20261218">
-  <link rel="stylesheet" href="./assets/account.css?v=20261218">
+  <link rel="stylesheet" href="./assets/account.css?v=20261218-2">
   <script src="./assets/theme.js?v=20261218"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
-  <script type="module" src="./assets/app.mjs?v=20261218-12"></script>
+  <script type="module" src="./assets/app.mjs?v=20261218-13"></script>
 </head>
 <body>
   <header class="site-header">
@@ -113,6 +113,18 @@
       <div class="account-providers">
         <button type="button" class="secondary account-github">使用 GitHub 登入</button>
       </div>
+      <form class="account-grant" method="post" aria-labelledby="grant-heading" hidden>
+        <h3 id="grant-heading">新增管理員</h3>
+        <label for="grant-provider">對方的登入方式</label>
+        <select id="grant-provider" name="provider" required>
+          <option value="" disabled selected>選擇登入方式</option>
+          <option value="site">站內</option>
+          <option value="github">GitHub</option>
+        </select>
+        <label for="grant-username">對方的使用者名稱</label>
+        <input id="grant-username" name="username" autocomplete="off" maxlength="39" autocapitalize="none" spellcheck="false" required>
+        <button type="submit" class="primary">授予管理員權限</button>
+      </form>
       <p role="status" class="form-status"></p>
     </dialog>
   </template>

@@ -11,11 +11,12 @@ export function mountAccount(board) {
   dialog.querySelector('.account-register-hint').textContent = passwordHint;
   document.body.append(dialog);
 
-  const form = dialog.querySelector('form');
+  const form = dialog.querySelector('.account-form');
   const status = dialog.querySelector('[role="status"]');
   const title = dialog.querySelector('h2');
   const oauth = dialog.querySelector('.account-providers');
   const member = dialog.querySelector('.account-member');
+  const grant = dialog.querySelector('.account-grant');
   let registering = false;
 
   function mode(signUp) {
@@ -34,6 +35,8 @@ export function mountAccount(board) {
     mode(false);
     member.hidden = !board.account;
     form.hidden = oauth.hidden = Boolean(board.account);
+    grant.hidden = !board.admin;
+    grant.reset();
     if (board.account) {
       title.textContent = board.admin ? '管理員帳號' : '我的帳號';
       member.querySelector('p').textContent = board.account;
@@ -77,6 +80,28 @@ export function mountAccount(board) {
       location.reload();
     });
   });
+
+  if (board.admin) {
+    grant.addEventListener('submit', event => {
+      event.preventDefault();
+      const provider = grant.elements.provider.value;
+      const username = grant.elements.username.value.trim().toLowerCase();
+      const label = grant.elements.provider.selectedOptions[0].textContent;
+      run(grant.querySelector('button'), async () => {
+        const result = await board.grantAdmin(provider, username).catch(() => null);
+        const messages = {
+          granted: `${label}帳號「${username}」已成為管理員。`,
+          already_admin: `${label}帳號「${username}」已是管理員。`,
+          missing: '找不到可授權的帳號，請確認使用者名稱和登入方式。',
+          ambiguous: '有多筆符合的帳號，請確認對方的 GitHub 帳號資訊。',
+          invalid: '請確認使用者名稱的格式。'
+        };
+        status.textContent = Object.hasOwn(messages, result) ? messages[result] : '授權失敗，請確認管理員登入狀態。';
+        if (result === 'granted') grant.reset();
+      });
+    });
+  }
+
   dialog.querySelector('.account-signout').addEventListener('click', event =>
     run(event.currentTarget, async () => {
       await board.signOut();

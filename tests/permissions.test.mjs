@@ -6,7 +6,7 @@ import { PGlite } from '@electric-sql/pglite';
 
 const schema = await readFile(new URL('../supabase/schema.sql', import.meta.url), 'utf8');
 
-async function setup(t) {
+async function setup(t, legacyAdmin) {
   const database = new PGlite();
   t.after(() => database.close());
   await database.exec(`
@@ -15,14 +15,26 @@ async function setup(t) {
     create role service_role;
     create schema auth;
     create table auth.users (
-      id uuid primary key, email_confirmed_at timestamptz, is_anonymous boolean, banned_until timestamptz
+      id uuid primary key, email_confirmed_at timestamptz, is_anonymous boolean, banned_until timestamptz, email text
     );
-    create table auth.identities (user_id uuid, provider text, provider_id text, created_at timestamptz);
+    create table auth.identities (user_id uuid, provider text, provider_id text, created_at timestamptz, identity_data jsonb);
     create table auth.sessions (id uuid primary key, user_id uuid, not_after timestamptz);
     create function auth.jwt() returns jsonb language sql stable as
       'select coalesce(nullif(current_setting(''request.jwt.claims'', true), '''')::jsonb, ''{}'')';
     create function auth.uid() returns uuid language sql stable as 'select (auth.jwt()->>''sub'')::uuid';
   `);
+  if (legacyAdmin) {
+    await database.exec(`
+      create schema ride_private;
+      create table ride_private.admin_account (
+        singleton boolean primary key default true check (singleton),
+        user_id uuid not null references auth.users(id) on delete cascade
+      );
+    `);
+    await database.query('insert into auth.users (id, email_confirmed_at) values ($1, now())', [legacyAdmin.sub]);
+    await database.query('insert into auth.sessions (id, user_id) values ($1, $2)', [legacyAdmin.session_id, legacyAdmin.sub]);
+    await database.query('insert into ride_private.admin_account (user_id) values ($1)', [legacyAdmin.sub]);
+  }
   await database.exec(schema);
   return database;
 }
@@ -32,12 +44,12 @@ async function scalar(database, sql, params = []) {
   return Object.values(row)[0];
 }
 
-async function account(database, { admin = false, confirmed = true, banned = false, expired = false } = {}) {
+async function account(database, { admin = false, confirmed = true, banned = false, expired = false, email = null } = {}) {
   const user = randomUUID();
   const session = randomUUID();
   await database.query(
-    "insert into auth.users values ($1, case when $2 then now() end, false, case when $3 then now()+interval '1 day' end)",
-    [user, confirmed, banned]
+    "insert into auth.users values ($1, case when $2 then now() end, false, case when $3 then now()+interval '1 day' end, $4)",
+    [user, confirmed, banned, email]
   );
   await database.query("insert into auth.sessions values ($1, $2, case when $3 then now()-interval '1 hour' end)",
     [session, user, expired]);
@@ -59,6 +71,46 @@ test('guests can read the board and cannot write or see private records', async 
   await assert.rejects(database.query("select public.ride_vote(1)"), /permission denied/);
   await assert.rejects(database.query('select github_id from ride_private.votes'), /permission denied/);
   await assert.rejects(database.query('select public.ride_reserve_registration()'), /permission denied/);
+  await assert.rejects(database.query("select public.ride_grant_admin('site', 'sample')"), /permission denied/);
+});
+
+test('the existing admin can grant a distinct account by login method, with live sessions and no duplicate grants', async t => {
+  const moderator = { sub: randomUUID(), session_id: randomUUID() };
+  const database = await setup(t, moderator);
+  const siteUser = await account(database, { email: 'sample@accounts.night-ride.invalid' });
+  const githubUser = await account(database);
+  const bannedUser = await account(database, { email: 'banned@accounts.night-ride.invalid', banned: true });
+  await database.query(`insert into auth.identities (user_id, provider, provider_id, identity_data)
+    values ($1, 'github', '1', '{"user_name":"Sample"}')`, [githubUser.sub]);
+  const grant = (provider, name) => scalar(database, 'select public.ride_grant_admin($1, $2)', [provider, name]);
+
+  await asRole(database, 'authenticated', siteUser);
+  await assert.rejects(grant('site', 'sample'), /Administrator required/);
+  await assert.rejects(database.query('select user_id from ride_private.admin_account'), /permission denied/);
+
+  await asRole(database, 'authenticated', moderator);
+  assert.equal(await scalar(database, 'select public.ride_is_admin()'), true);
+  assert.equal(await grant('site', 'banned'), 'missing');
+  assert.equal(await grant('site', ' Sample '), 'granted');
+  assert.equal(await grant('site', 'sample'), 'already_admin');
+  assert.equal(await grant(null, 'sample'), 'invalid');
+
+  await asRole(database, 'authenticated', githubUser);
+  assert.equal(await scalar(database, 'select public.ride_is_admin()'), false);
+
+  await asRole(database, 'authenticated', siteUser);
+  assert.equal(await scalar(database, 'select public.ride_is_admin()'), true);
+  assert.equal(await grant('github', 'sample'), 'granted');
+
+  await database.exec('reset role');
+  assert.equal(await scalar(database, 'select granted_by from ride_private.admin_account where user_id=$1', [siteUser.sub]), moderator.sub);
+  assert.equal(await scalar(database, 'select granted_by from ride_private.admin_account where user_id=$1', [githubUser.sub]), siteUser.sub);
+  assert.equal(await scalar(database, 'select count(*)::integer from ride_private.admin_account where user_id=$1', [bannedUser.sub]), 0);
+  await database.exec(schema);
+  assert.equal(await scalar(database, 'select count(*)::integer from ride_private.admin_account'), 3);
+  await database.query('delete from auth.sessions where id=$1', [moderator.session_id]);
+  await asRole(database, 'authenticated', moderator);
+  await assert.rejects(grant('site', 'sample'), /Administrator required/);
 });
 
 test('writes need a confirmed user and a live session belonging to that user', async t => {

@@ -52,6 +52,7 @@ export async function connectBoard() {
       },
       list: (site, before) => rpc('ride_list', { p_site: site, p_before: before, p_limit: pageSize + 1 }),
       add: (site, code, title) => rpc('ride_add', { p_site: site, p_code: code, p_title: title || null }),
+      grantAdmin: (provider, username) => rpc('ride_grant_admin', { p_provider: provider, p_username: username }),
       remove: id => rpc('ride_remove', { p_id: id }),
       vote: id => rpc('ride_vote', { p_id: id })
     };

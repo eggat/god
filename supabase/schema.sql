@@ -26,10 +26,18 @@ update ride_private.votes v set voter_id = i.user_id
 from auth.identities i
 where v.voter_id is null and i.provider = 'github' and i.provider_id = v.github_id;
 
+-- Administrator roster
 create table if not exists ride_private.admin_account (
-  singleton boolean primary key default true check (singleton),
   user_id uuid not null references auth.users(id) on delete cascade
 );
+alter table ride_private.admin_account drop column if exists singleton;
+alter table ride_private.admin_account
+  add column if not exists granted_by uuid references auth.users(id) on delete set null;
+alter table ride_private.admin_account
+  add column if not exists granted_at timestamptz;
+create unique index if not exists ride_admin_user on ride_private.admin_account (user_id);
+-- End administrator roster
+
 create table if not exists ride_private.registration_quota (
   day date primary key,
   attempts integer not null
@@ -89,6 +97,45 @@ create or replace function public.ride_is_admin()
 returns boolean language sql stable security definer set search_path = '' as $$
   select exists (select 1 from ride_private.admin_account a where a.user_id = ride_private.current_member())
 $$;
+
+-- Administrator delegation
+create or replace function public.ride_grant_admin(p_provider text, p_username text)
+returns text language plpgsql security definer set search_path = '' as $$
+declare
+  actor uuid := ride_private.current_member();
+  username text := lower(btrim(p_username));
+  matches uuid[];
+begin
+  perform 1 from ride_private.admin_account a where a.user_id = actor for key share;
+  if not found then raise exception 'Administrator required' using errcode = '42501'; end if;
+
+  if not coalesce((p_provider = 'site' and username ~ '^[a-z0-9_]{4,24}$')
+    or (p_provider = 'github' and username ~ '^[a-z0-9][a-z0-9-]{0,38}$'), false) then
+    return 'invalid';
+  end if;
+
+  select array(select u.id from auth.users u
+    where u.email_confirmed_at is not null and not coalesce(u.is_anonymous, false)
+      and (u.banned_until is null or u.banned_until <= now())
+      and ((p_provider = 'site' and u.email = username || '@accounts.night-ride.invalid')
+        or (p_provider = 'github' and exists (
+          select 1 from auth.identities i where i.user_id = u.id and i.provider = 'github'
+            and lower(coalesce(nullif(i.identity_data->>'user_name', ''), i.identity_data->>'preferred_username')) = username
+        )))
+    limit 2) into matches;
+  if cardinality(matches) = 0 then return 'missing'; end if;
+  if cardinality(matches) > 1 then return 'ambiguous'; end if;
+
+  insert into ride_private.admin_account (user_id, granted_by, granted_at)
+  values (matches[1], actor, now())
+  on conflict (user_id) do nothing;
+  if found then return 'granted'; end if;
+  return 'already_admin';
+end
+$$;
+revoke all on function public.ride_grant_admin(text, text) from public, anon, authenticated;
+grant execute on function public.ride_grant_admin(text, text) to authenticated;
+-- End administrator delegation
 
 drop function if exists public.ride_list(text, integer, integer);
 create function public.ride_list(p_site text, p_before integer, p_limit integer)

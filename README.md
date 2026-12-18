@@ -24,4 +24,4 @@
 
 作品標題與 N 站及 W 站的封面由 Supabase Edge Function 解析。從 `supabase/functions/ride-covers/index.ts` 部署 `ride-covers`，並關閉該函式的 Verify JWT with legacy secret，讓公開推薦區的訪客也能看到封面。來源無法提供標題時，推薦者可以補填。JM 查詢會在來源無法提供標題時使用推薦區已公開的對應標題。庫內不儲存使用者上傳的圖片。若使用其他 GitHub Pages 網域，請同步更新函式中的 `allowedOrigins`。
 
-站內註冊由 ride-register 提供，部署時須停用該函式的舊版 JWT 驗證。保留 Supabase 電子郵件確認，只有註冊函式會建立已確認的站內帳號。管理員以 ride_private.admin_account 的固定 UUID 判定。
+站內註冊由 ride-register 提供，部署時須停用該函式的舊版 JWT 驗證。保留 Supabase 電子郵件確認，只有註冊函式會建立已確認的站內帳號。管理員以 `ride_private.admin_account` 名單中的使用者 UUID 判定。已有管理員可在帳號選單選擇登入方式並輸入使用者名稱，授予同樣的管理權限。資料庫會記錄授權人與授權時間。
