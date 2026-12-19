@@ -10,10 +10,10 @@
   <title lang="en">Heavenbound</title>
   <link rel="icon" href="./assets/favicon.svg?v=20261218" type="image/svg+xml">
   <link rel="stylesheet" href="./assets/styles.css?v=20261218-12">
-  <link rel="stylesheet" href="./assets/account.css?v=20261218-6">
+  <link rel="stylesheet" href="./assets/account.css?v=20261218-7">
   <script src="./assets/theme.js?v=20261218"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
-  <script type="module" src="./assets/app.mjs?v=20261218-30"></script>
+  <script type="module" src="./assets/app.mjs?v=20261218-31"></script>
 </head>
 <body>
   <header class="site-header">
@@ -133,6 +133,7 @@
       </div>
       <section class="account-roster" aria-labelledby="roster-heading" hidden>
         <h3 id="roster-heading" tabindex="-1">管理員名單</h3>
+        <button type="button" class="secondary account-audit" hidden>查看操作紀錄</button>
         <ul></ul>
         <p role="status" class="form-status"></p>
       </section>
@@ -151,6 +152,15 @@
       <p role="status" class="form-status account-status"></p>
     </dialog>
   </template>
+  <dialog id="admin-history-dialog" aria-labelledby="admin-history-heading">
+    <div class="dialog-header">
+      <h2 id="admin-history-heading">操作紀錄</h2>
+      <button type="button" class="icon-button" aria-label="關閉" autofocus>×</button>
+    </div>
+    <ol class="admin-history-list"></ol>
+    <p role="status" class="form-status"></p>
+    <button type="button" class="secondary more admin-history-more" hidden>載入更多紀錄</button>
+  </dialog>
   <div id="toast" class="toast" role="status" hidden></div>
 </body>
 </html>

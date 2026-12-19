@@ -221,6 +221,60 @@ test('only the designated GitHub administrator is protected from removal', async
   assert.equal(await revoke(moderator.sub), 'revoked');
 });
 
+test('owner-only history records successful administrator actions with durable actor and target labels', async t => {
+  const database = await setup(t);
+  const owner = await account(database, { owner: true });
+  const moderator = await account(database, { admin: true, email: 'mod_account@accounts.night-ride.invalid' });
+  const member = await account(database, { email: 'new_admin@accounts.night-ride.invalid' });
+  await database.query(`insert into auth.identities (user_id, provider, provider_id, identity_data)
+    values ($1, 'github', '123', '{"user_name":"test-owner"}')`, [owner.sub]);
+  const history = async (before = null, limit = 26) => (await database.query(
+    'select * from public.ride_admin_history($1, $2)', [before, limit]
+  )).rows;
+
+  await asRole(database, 'anon');
+  await assert.rejects(history(), /permission denied/);
+  await asRole(database, 'authenticated', member);
+  await assert.rejects(history(), /Owner permission required/);
+  await assert.rejects(database.query('select public.ride_remove(1)'), /Administrator required/);
+  assert.equal(await scalar(database, "select public.ride_add('jmcomic','784','Audit work')"), 'added');
+
+  await asRole(database, 'authenticated', moderator);
+  await assert.rejects(history(), /Owner permission required/);
+  await assert.rejects(database.query('select * from ride_private.admin_action_log'), /permission denied/);
+  await assert.rejects(database.query("select public.ride_grant_admin('site','new_admin')"), /Owner permission required/);
+  assert.equal(await scalar(database, 'select public.ride_remove(1)'), 'removed');
+  assert.equal(await scalar(database, 'select public.ride_remove(1)'), 'missing');
+
+  await asRole(database, 'authenticated', owner);
+  assert.equal(await scalar(database, "select public.ride_grant_admin('site','new_admin')"), 'granted');
+  assert.equal(await scalar(database, "select public.ride_grant_admin('site','new_admin')"), 'already_admin');
+  assert.equal(await scalar(database, 'select public.ride_revoke_admin($1)', [member.sub]), 'revoked');
+  assert.equal(await scalar(database, 'select public.ride_revoke_admin($1)', [member.sub]), 'missing');
+  assert.equal(await scalar(database, 'select public.ride_revoke_admin($1)', [owner.sub]), 'self');
+  await assert.rejects(database.query("delete from ride_private.admin_action_log"), /permission denied/);
+
+  const page = await history(null, 2);
+  assert.deepEqual(page.map(row => [row.action, row.actor_username, row.actor_provider, row.target_username, row.target_provider]), [
+    ['revoke_admin', 'test-owner', 'github', 'new_admin', 'site'],
+    ['grant_admin', 'test-owner', 'github', 'new_admin', 'site']
+  ]);
+  const next = await history(page.at(-1).id);
+  assert.deepEqual(next.map(row => [row.action, row.actor_username, row.actor_provider, row.work_site, row.work_code, row.work_title]), [
+    ['remove_work', 'mod_account', 'site', 'jmcomic', '784', 'Audit work']
+  ]);
+  assert.ok([...page, ...next].every(row => Number.isFinite(new Date(row.occurred_at).getTime())));
+
+  await database.exec('reset role');
+  await database.query("update auth.users set email = 'renamed@accounts.night-ride.invalid' where id = $1", [member.sub]);
+  await asRole(database, 'authenticated', owner);
+  assert.equal((await history())[0].target_username, 'new_admin');
+  await database.exec('reset role');
+  await database.query('delete from auth.sessions where id = $1', [owner.session_id]);
+  await asRole(database, 'authenticated', owner);
+  await assert.rejects(history(), /Owner permission required/);
+});
+
 test('administrator view syncs between sessions and a legacy preference cannot undo an explicit return', async t => {
   const database = await setup(t);
   const first = await account(database, { admin: true });

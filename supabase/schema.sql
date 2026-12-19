@@ -45,6 +45,7 @@ alter table ride_private.admin_account
   add column if not exists granted_by uuid references auth.users(id) on delete set null;
 alter table ride_private.admin_account
   add column if not exists granted_at timestamptz;
+alter table ride_private.admin_account add column if not exists is_owner boolean not null default false;
 create unique index if not exists ride_admin_user on ride_private.admin_account (user_id);
 -- End administrator roster
 
@@ -108,6 +109,88 @@ returns boolean language sql stable security definer set search_path = '' as $$
   select exists (select 1 from ride_private.admin_account a where a.user_id = ride_private.current_member())
 $$;
 
+-- Administrator audit log
+create table if not exists ride_private.admin_action_log (
+  id bigint generated always as identity primary key,
+  occurred_at timestamptz not null default clock_timestamp(),
+  action text not null check (action in ('remove_work', 'grant_admin', 'revoke_admin')),
+  actor_id uuid not null,
+  actor_username text,
+  actor_provider text not null,
+  target_user_id uuid,
+  target_username text,
+  target_provider text,
+  work_id integer,
+  work_site text,
+  work_code text,
+  work_title text,
+  check (
+    (action = 'remove_work' and work_id is not null and work_site is not null and work_code is not null
+      and target_user_id is null)
+    or (action in ('grant_admin', 'revoke_admin') and target_user_id is not null and work_id is null)
+  )
+);
+alter table ride_private.admin_action_log enable row level security;
+revoke all on ride_private.admin_action_log from public, anon, authenticated;
+
+create or replace function ride_private.account_label(p_user_id uuid)
+returns table (username text, provider text)
+language sql stable set search_path = '' as $$
+  select case when u.email like '%@accounts.night-ride.invalid' then split_part(u.email, '@', 1)
+      else github.username end,
+    case when u.email like '%@accounts.night-ride.invalid' then 'site'
+      when github.connected then 'github' else 'other' end
+  from (values (p_user_id)) requesting(user_id)
+  left join auth.users u on u.id = requesting.user_id
+  left join lateral (
+    select true as connected,
+      coalesce(nullif(i.identity_data->>'user_name', ''), nullif(i.identity_data->>'preferred_username', '')) as username
+    from auth.identities i where i.user_id = requesting.user_id and i.provider = 'github'
+    order by i.created_at limit 1
+  ) github on true
+$$;
+
+create or replace function ride_private.record_admin_action(
+  p_action text, p_actor_id uuid, p_target_id uuid default null,
+  p_work_id integer default null, p_site text default null, p_code text default null, p_title text default null
+)
+returns void language sql set search_path = '' as $$
+  insert into ride_private.admin_action_log (
+    action, actor_id, actor_username, actor_provider,
+    target_user_id, target_username, target_provider, work_id, work_site, work_code, work_title
+  )
+  select p_action, p_actor_id, actor.username, actor.provider,
+    p_target_id, target.username, target.provider, p_work_id, p_site, p_code, p_title
+  from ride_private.account_label(p_actor_id) actor
+  left join lateral ride_private.account_label(p_target_id) target on p_target_id is not null
+$$;
+revoke all on function ride_private.account_label(uuid) from public, anon, authenticated;
+revoke all on function ride_private.record_admin_action(text, uuid, uuid, integer, text, text, text)
+  from public, anon, authenticated;
+
+create or replace function public.ride_admin_history(p_before bigint, p_limit integer)
+returns table (
+  id bigint, occurred_at timestamptz, action text, actor_username text, actor_provider text,
+  target_username text, target_provider text, work_site text, work_code text, work_title text
+)
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not exists (select 1 from ride_private.admin_account a where a.user_id = ride_private.current_member() and a.is_owner) then
+    raise exception 'Owner permission required' using errcode = '42501';
+  end if;
+  return query
+    select l.id, l.occurred_at, l.action, l.actor_username, l.actor_provider,
+      l.target_username, l.target_provider, l.work_site, l.work_code, l.work_title
+    from ride_private.admin_action_log l
+    where p_before is null or l.id < p_before
+    order by l.id desc
+    limit least(greatest(coalesce(p_limit, 26), 1), 51);
+end
+$$;
+revoke all on function public.ride_admin_history(bigint, integer) from public, anon, authenticated;
+grant execute on function public.ride_admin_history(bigint, integer) to authenticated;
+-- End administrator audit log
+
 -- Administrator delegation
 -- Owner-only delegation
 create or replace function ride_private.lock_admin_roster()
@@ -156,13 +239,13 @@ begin
   insert into ride_private.admin_account (user_id, granted_by, granted_at)
   values (matches[1], actor, now())
   on conflict (user_id) do nothing;
-  if found then return 'granted'; end if;
-  return 'already_admin';
+  if not found then return 'already_admin'; end if;
+  perform ride_private.record_admin_action('grant_admin', actor, matches[1]);
+  return 'granted';
 end
 $$;
 
 -- Protected administrator
-alter table ride_private.admin_account add column if not exists is_owner boolean not null default false;
 create unique index if not exists ride_single_owner on ride_private.admin_account (is_owner) where is_owner;
 
 create or replace function public.ride_admin_roster()
@@ -175,20 +258,9 @@ begin
     raise exception 'Administrator required' using errcode = '42501';
   end if;
   return query
-    select a.user_id,
-      case when u.email like '%@accounts.night-ride.invalid' then split_part(u.email, '@', 1)
-        else github.username end,
-      case when u.email like '%@accounts.night-ride.invalid' then 'site'
-        when github.connected then 'github' else 'other' end,
-      a.user_id = actor, a.is_owner
+    select a.user_id, identity.username, identity.provider, a.user_id = actor, a.is_owner
     from ride_private.admin_account a
-    join auth.users u on u.id = a.user_id
-    left join lateral (
-      select true as connected,
-        coalesce(nullif(i.identity_data->>'user_name', ''), nullif(i.identity_data->>'preferred_username', '')) as username
-      from auth.identities i where i.user_id = u.id and i.provider = 'github'
-      order by i.created_at limit 1
-    ) github on true
+    cross join lateral ride_private.account_label(a.user_id) identity
     order by a.is_owner desc, (a.user_id = actor) desc, 2 nulls last, a.user_id;
 end
 $$;
@@ -211,8 +283,9 @@ begin
     return 'protected';
   end if;
   delete from ride_private.admin_account a where a.user_id = p_user_id;
-  if found then return 'revoked'; end if;
-  return 'missing';
+  if not found then return 'missing'; end if;
+  perform ride_private.record_admin_action('revoke_admin', actor, p_user_id);
+  return 'revoked';
 end
 $$;
 
@@ -451,15 +524,23 @@ grant execute on function public.ride_set_vote(integer, boolean) to authenticate
 grant execute on function public.ride_set_reaction(integer, text, boolean) to authenticated;
 -- End recommendation vote state
 
+
+-- Direct recommendation removal
 create or replace function public.ride_remove(p_id integer)
 returns text language plpgsql security definer set search_path = '' as $$
+declare
+  actor uuid := ride_private.current_member();
+  work record;
 begin
   if not public.ride_is_admin() then raise exception 'Administrator required' using errcode = '42501'; end if;
-  update ride_private.recommendations set removed_at = now() where id = p_id and removed_at is null;
-  if found then return 'removed'; end if;
-  return 'missing';
+  update ride_private.recommendations r set removed_at = now() where r.id = p_id and r.removed_at is null
+    returning r.site, r.code, r.title into work;
+  if not found then return 'missing'; end if;
+  perform ride_private.record_admin_action('remove_work', actor, null, p_id, work.site, work.code, work.title);
+  return 'removed';
 end
 $$;
+-- End direct recommendation removal
 
 -- Recommendation realtime
 create table if not exists public.ride_board_revision (

@@ -1,3 +1,5 @@
+import { adminProviderNames, mountAdminHistory } from './admin-history.mjs?v=20261218-1';
+
 const usernamePattern = /^[a-z0-9_]{4,24}$/;
 const registrationPassword = /^[!-~]{8,72}$/;
 const passwordHint = '新密碼至少 8 字元，只接受英文字母、數字和半形符號';
@@ -19,6 +21,7 @@ export async function mountAccount(board, onViewChange) {
   const member = dialog.querySelector('.account-member');
   const enterMemberView = dialog.querySelector('.account-preview');
   const grant = dialog.querySelector('.account-grant');
+  const historyButton = dialog.querySelector('.account-audit');
   const roster = dialog.querySelector('.account-roster');
   const rosterList = roster.querySelector('ul');
   const rosterStatus = roster.querySelector('[role="status"]');
@@ -30,6 +33,7 @@ export async function mountAccount(board, onViewChange) {
   let savingView = false;
   let refreshAfterSave = false;
   const isAdminView = () => board.admin && !memberView;
+  const historyDialog = mountAdminHistory(board, historyButton, () => isAdminView() && !historyButton.hidden);
 
   function cacheMemberView(enabled) {
     if (!viewKey) return;
@@ -60,6 +64,7 @@ export async function mountAccount(board, onViewChange) {
       rosterList.replaceChildren();
     }
     const restoreFocus = focusRequested || dialog.open || document.activeElement === exitMemberView;
+    if (historyDialog.open) historyDialog.close();
     if (dialog.open) dialog.close();
     updateAccountView();
     if (restoreFocus) (enabled ? exitMemberView : trigger).focus();
@@ -136,7 +141,7 @@ export async function mountAccount(board, onViewChange) {
     const adminView = isAdminView();
     dialog.classList.toggle('account-dialog-admin', adminView);
     roster.hidden = enterMemberView.hidden = !adminView;
-    grant.hidden = true;
+    grant.hidden = historyButton.hidden = true;
     grant.reset();
     rosterList.replaceChildren();
     if (board.account) {
@@ -170,7 +175,7 @@ export async function mountAccount(board, onViewChange) {
     const identity = document.createElement('div');
     const username = document.createElement('strong');
     const detail = document.createElement('span');
-    const provider = { site: '站內帳號', github: 'GitHub', other: '其他登入方式' }[admin.provider];
+    const provider = adminProviderNames[admin.provider] || adminProviderNames.other;
     username.textContent = admin.username || '未提供使用者名稱';
     detail.textContent = provider + (admin.is_owner ? ' · 最高權限管理員' : '') + (admin.is_self ? ' · 自己' : '');
     identity.append(username, detail);
@@ -207,7 +212,7 @@ export async function mountAccount(board, onViewChange) {
     const admins = await board.listAdmins().catch(() => null);
     if (revision !== rosterRevision) return;
     const canManageAdmins = admins?.some(admin => admin.is_self && admin.is_owner) ?? false;
-    grant.hidden = !canManageAdmins;
+    grant.hidden = historyButton.hidden = !canManageAdmins;
     rosterList.replaceChildren(...(admins || []).map(admin => adminRow(admin, canManageAdmins)));
     rosterStatus.textContent = admins ? '' : '無法載入管理員名單，請確認管理員登入狀態。';
   }
