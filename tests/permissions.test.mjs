@@ -70,6 +70,7 @@ test('guests can read the board and cannot write or see private records', async 
   await assert.rejects(database.query("select public.ride_add('jmcomic','101','Example')"), /permission denied/);
   await assert.rejects(database.query("select public.ride_vote(1)"), /permission denied/);
   await assert.rejects(database.query('select public.ride_set_vote(1, false)'), /permission denied/);
+  await assert.rejects(database.query("select public.ride_set_reaction(1, 'up', true)"), /permission denied/);
   await assert.rejects(database.query('select github_id from ride_private.votes'), /permission denied/);
   await assert.rejects(database.query('select public.ride_reserve_registration()'), /permission denied/);
   await assert.rejects(database.query("select public.ride_grant_admin('site', 'sample')"), /permission denied/);
@@ -204,6 +205,40 @@ test('a member can cancel their own vote and three current votes still remove a 
   await database.query('delete from auth.sessions where id=$1', [first.session_id]);
   await asRole(database, 'authenticated', first);
   await assert.rejects(setVote(false), /Sign-in required/);
+});
+
+test('thumbs up rank picks, cursor paging preserves ties, and switching reactions keeps one vote', async t => {
+  const database = await setup(t);
+  const first = await account(database);
+  const second = await account(database);
+  await database.query(`insert into ride_private.recommendations(site,code)
+    values ('jmcomic','101'), ('nhentai','202'), ('jmcomic','303'), ('jmcomic','404')`);
+  const react = (id, direction, active = true) => scalar(database,
+    'select public.ride_set_reaction($1, $2, $3)', [id, direction, active]);
+  const ranked = async (site = null, likes = null, id = null, limit = 10) => (await database.query(
+    'select id, likes, votes, reaction from public.ride_ranked_list($1, $2, $3, $4)', [site, likes, id, limit])).rows;
+
+  await asRole(database, 'authenticated', first);
+  assert.deepEqual(await react(1, 'up'), { status: 'voted', likes: 1, votes: 0, reaction: 'up' });
+  assert.deepEqual(await react(1, 'down', false), { status: 'not_voted', likes: 1, votes: 0, reaction: 'up' });
+  assert.deepEqual(await react(1, 'up'), { status: 'duplicate', likes: 1, votes: 0, reaction: 'up' });
+  await asRole(database, 'authenticated', second);
+  assert.equal((await react(1, 'up')).likes, 2);
+  assert.equal((await react(3, 'up')).likes, 1);
+  assert.deepEqual((await ranked()).map(row => [row.id, row.likes]), [[1, 2], [3, 1], [4, 0], [2, 0]]);
+  assert.deepEqual((await ranked(null, 1, 3, 2)).map(row => row.id), [4, 2]);
+  assert.deepEqual((await ranked('jmcomic')).map(row => row.id), [1, 3, 4]);
+
+  await asRole(database, 'authenticated', first);
+  assert.deepEqual(await react(1, 'down'), { status: 'voted', likes: 1, votes: 1, reaction: 'down' });
+  assert.deepEqual((await ranked()).slice(0, 2), [
+    { id: 3, likes: 1, votes: 0, reaction: null },
+    { id: 1, likes: 1, votes: 1, reaction: 'down' }
+  ]);
+  assert.deepEqual(await react(1, 'down', false), { status: 'unvoted', likes: 1, votes: 0, reaction: null });
+
+  await asRole(database, 'anon');
+  assert.ok((await ranked()).every(row => row.reaction === null));
 });
 
 test('moderation access stops after sign-out, and a relisted work starts with zero votes', async t => {

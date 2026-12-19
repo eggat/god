@@ -26,6 +26,16 @@ update ride_private.votes v set voter_id = i.user_id
 from auth.identities i
 where v.voter_id is null and i.provider = 'github' and i.provider_id = v.github_id;
 
+-- Recommendation reaction columns
+alter table ride_private.votes add column if not exists direction text not null default 'down'
+  check (direction in ('up', 'down'));
+alter table ride_private.recommendations add column if not exists like_count integer not null default 0;
+create index if not exists ride_recommendations_rank on ride_private.recommendations (like_count desc, id desc)
+  where removed_at is null;
+create index if not exists ride_recommendations_site_rank on ride_private.recommendations (site, like_count desc, id desc)
+  where removed_at is null;
+-- End recommendation reaction columns
+
 -- Administrator roster
 create table if not exists ride_private.admin_account (
   user_id uuid not null references auth.users(id) on delete cascade
@@ -195,7 +205,8 @@ grant execute on function public.ride_grant_admin(text, text), public.ride_list_
 -- End administrator delegation
 
 drop function if exists public.ride_list(text, integer, integer);
-create function public.ride_list(p_site text, p_before integer, p_limit integer)
+-- Recommendation lists
+create or replace function public.ride_list(p_site text, p_before integer, p_limit integer)
 returns table (id integer, site text, code text, votes integer, voted boolean, title text)
 language sql stable security definer set search_path = '' as $$
   with page as (
@@ -207,9 +218,30 @@ language sql stable security definer set search_path = '' as $$
   select p.id, p.site, p.code, count(v.github_id)::integer,
          coalesce(bool_or(v.voter_id = auth.uid() or v.github_id = ride_private.current_github_id()), false),
          p.title
-  from page p left join ride_private.votes v on v.recommendation_id = p.id
+  from page p left join ride_private.votes v on v.recommendation_id = p.id and v.direction = 'down'
   group by p.id, p.site, p.code, p.title order by p.id desc
 $$;
+
+create or replace function public.ride_ranked_list(p_site text, p_before_likes integer, p_before_id integer, p_limit integer)
+returns table (id integer, site text, code text, likes integer, votes integer, reaction text, title text)
+language sql stable security definer set search_path = '' as $$
+  with page as (
+    select r.* from ride_private.recommendations r
+    where r.removed_at is null and (p_site is null or r.site = p_site)
+      and (p_before_id is null or (r.like_count, r.id) < (p_before_likes, p_before_id))
+    order by r.like_count desc, r.id desc limit least(greatest(coalesce(p_limit, 25), 1), 100)
+  )
+  select p.id, p.site, p.code, p.like_count,
+    count(*) filter (where v.direction = 'down')::integer,
+    (array_agg(v.direction order by (v.voter_id = auth.uid()) desc nulls last)
+      filter (where v.voter_id = auth.uid() or v.github_id = ride_private.current_github_id()))[1],
+    p.title
+  from page p left join ride_private.votes v on v.recommendation_id = p.id
+  group by p.id, p.site, p.code, p.title, p.like_count order by p.like_count desc, p.id desc
+$$;
+revoke all on function public.ride_ranked_list(text, integer, integer, integer) from public, anon, authenticated;
+grant execute on function public.ride_ranked_list(text, integer, integer, integer) to anon, authenticated;
+-- End recommendation lists
 
 drop function if exists public.ride_add(text, text);
 create or replace function public.ride_add(p_site text, p_code text, p_title text default null)
@@ -238,40 +270,69 @@ revoke all on function public.ride_jm_title(text) from public, anon, authenticat
 grant execute on function public.ride_jm_title(text) to anon, authenticated;
 
 -- Recommendation vote state
-create or replace function public.ride_set_vote(p_id integer, p_voted boolean)
+create or replace function public.ride_set_reaction(p_id integer, p_direction text, p_active boolean)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   voter uuid := ride_private.current_member();
   github_account text := ride_private.current_github_id();
+  vote_key text;
+  previous_direction text;
+  current_direction text;
   outcome text;
-  total integer;
+  likes integer;
+  dislikes integer;
 begin
   if voter is null then raise exception 'Sign-in required' using errcode = '42501'; end if;
-  if p_voted is null then raise exception 'Vote state required' using errcode = '22023'; end if;
+  if p_active is null or not coalesce(p_direction in ('up', 'down'), false) then
+    raise exception 'Valid reaction state required' using errcode = '22023';
+  end if;
   if not ride_private.reserve_write(voter, 'vote', 30) then
     return jsonb_build_object('status', 'rate_limited');
   end if;
   perform 1 from ride_private.recommendations where id = p_id and removed_at is null for update;
   if not found then return jsonb_build_object('status', 'missing'); end if;
 
-  if p_voted then
-    insert into ride_private.votes (recommendation_id, github_id, voter_id)
-      values (p_id, coalesce(github_account, 'account:' || voter::text), voter)
-      on conflict do nothing;
-    outcome := case when found then 'voted' else 'duplicate' end;
+  select v.github_id, v.direction into vote_key, previous_direction
+  from ride_private.votes v where v.recommendation_id = p_id
+    and (v.voter_id = voter or v.github_id = github_account)
+  order by (v.voter_id = voter) desc nulls last limit 1;
+  current_direction := previous_direction;
+  if p_active then
+    outcome := 'duplicate';
+    if previous_direction is distinct from p_direction then
+      if vote_key is null then
+        insert into ride_private.votes (recommendation_id, github_id, voter_id, direction)
+          values (p_id, coalesce(github_account, 'account:' || voter::text), voter, p_direction);
+      else
+        update ride_private.votes set direction = p_direction where recommendation_id = p_id and github_id = vote_key;
+      end if;
+      outcome := 'voted';
+      current_direction := p_direction;
+    end if;
   else
-    delete from ride_private.votes v where v.recommendation_id = p_id
-      and (v.voter_id = voter or v.github_id = github_account);
-    outcome := case when found then 'unvoted' else 'not_voted' end;
+    outcome := 'not_voted';
+    if previous_direction = p_direction then
+      delete from ride_private.votes where recommendation_id = p_id and github_id = vote_key;
+      outcome := 'unvoted';
+      current_direction := null;
+    end if;
   end if;
 
-  select count(*)::integer into total from ride_private.votes where recommendation_id = p_id;
-  if outcome = 'voted' and total >= 3 then
+  select count(*) filter (where direction = 'up')::integer,
+    count(*) filter (where direction = 'down')::integer
+  into likes, dislikes from ride_private.votes where recommendation_id = p_id;
+  update ride_private.recommendations set like_count = likes where id = p_id and like_count <> likes;
+  if outcome = 'voted' and p_direction = 'down' and dislikes >= 3 then
     update ride_private.recommendations set removed_at = now() where id = p_id;
     outcome := 'removed';
   end if;
-  return jsonb_build_object('status', outcome, 'votes', total);
+  return jsonb_build_object('status', outcome, 'likes', likes, 'votes', dislikes, 'reaction', current_direction);
 end
+$$;
+
+create or replace function public.ride_set_vote(p_id integer, p_voted boolean)
+returns jsonb language sql security definer set search_path = '' as $$
+  select public.ride_set_reaction(p_id, 'down', p_voted) - 'likes' - 'reaction'
 $$;
 
 create or replace function public.ride_vote(p_id integer)
@@ -279,7 +340,9 @@ returns text language sql security definer set search_path = '' as $$
   select public.ride_set_vote(p_id, true)->>'status'
 $$;
 revoke all on function public.ride_set_vote(integer, boolean) from public, anon, authenticated;
+revoke all on function public.ride_set_reaction(integer, text, boolean) from public, anon, authenticated;
 grant execute on function public.ride_set_vote(integer, boolean) to authenticated;
+grant execute on function public.ride_set_reaction(integer, text, boolean) to authenticated;
 -- End recommendation vote state
 
 create or replace function public.ride_remove(p_id integer)

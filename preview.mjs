@@ -22,37 +22,49 @@ db.exec(`
   create table if not exists votes (
     recommendation_id integer not null references recommendations (id) on delete cascade,
     account text not null,
+    direction text not null default 'down' check (direction in ('up', 'down')),
     primary key (recommendation_id, account)
   );
 `);
+if (!db.prepare("select 1 from pragma_table_info('votes') where name = 'direction'").get()) {
+  db.exec("alter table votes add column direction text not null default 'down' check (direction in ('up', 'down'))");
+}
 
 const list = db.prepare(`
-  select r.*, count(v.account) as votes, coalesce(max(v.account = ?), 0) as voted
-  from recommendations r left join votes v on v.recommendation_id = r.id
-  where (? = '' or r.site = ?) and (? = 0 or r.id < ?)
-  group by r.id order by r.id desc limit 25
+  with ranked as (
+    select r.*, count(*) filter (where v.direction = 'up') as likes,
+      count(*) filter (where v.direction = 'down') as votes,
+      max(v.direction) filter (where v.account = ?) as reaction
+    from recommendations r left join votes v on v.recommendation_id = r.id
+    where (? = '' or r.site = ?) group by r.id
+  )
+  select * from ranked where (? = 0 or (likes, id) < (?, ?)) order by likes desc, id desc limit 25
 `);
 const add = db.prepare('insert into recommendations (site, code) values (?, ?) on conflict (site, code) do nothing');
 const existing = db.prepare('select id from recommendations where id = ?');
-const insertVote = db.prepare('insert into votes values (?, ?) on conflict do nothing');
-const deleteVote = db.prepare('delete from votes where recommendation_id = ? and account = ?');
-const countVotes = db.prepare('select count(*) as count from votes where recommendation_id = ?');
+const saveReaction = db.prepare(`insert into votes (recommendation_id, account, direction) values (?, ?, ?)
+  on conflict (recommendation_id, account) do update set direction = excluded.direction
+  where votes.direction <> excluded.direction`);
+const deleteVote = db.prepare('delete from votes where recommendation_id = ? and account = ? and direction = ?');
+const voteState = db.prepare(`select count(*) filter (where direction = 'up') as likes,
+  count(*) filter (where direction = 'down') as votes,
+  max(direction) filter (where account = ?) as reaction from votes where recommendation_id = ?`);
 const remove = db.prepare('delete from recommendations where id = ?');
 
-function setVote(id, actor, voted) {
+function setReaction(id, actor, direction, active) {
   db.exec('begin immediate');
   try {
     let result = { status: 'missing' };
     if (existing.get(id)) {
-      let status = voted
-        ? (insertVote.run(id, actor).changes ? 'voted' : 'duplicate')
-        : (deleteVote.run(id, actor).changes ? 'unvoted' : 'not_voted');
-      const votes = countVotes.get(id).count;
-      if (status === 'voted' && votes >= 3) {
+      let status = active
+        ? (saveReaction.run(id, actor, direction).changes ? 'voted' : 'duplicate')
+        : (deleteVote.run(id, actor, direction).changes ? 'unvoted' : 'not_voted');
+      const state = voteState.get(actor, id);
+      if (status === 'voted' && direction === 'down' && state.votes >= 3) {
         remove.run(id);
         status = 'removed';
       }
-      result = { status, votes };
+      result = { status, ...state };
     }
     db.exec('commit');
     return result;
@@ -109,22 +121,30 @@ createServer(async (req, res) => {
     if (req.method === 'GET' && path === '/__preview/list') {
       const site = url.searchParams.get('site') || '';
       const before = Number(url.searchParams.get('before'));
-      if ((site && !Object.hasOwn(platforms, site)) || !Number.isSafeInteger(before) || before < 0) {
+      const likes = Number(url.searchParams.get('likes'));
+      if ((site && !Object.hasOwn(platforms, site)) || !Number.isSafeInteger(before) || before < 0 ||
+          !Number.isSafeInteger(likes) || likes < 0) {
         return json(res, 400, { error: 'Invalid filter' });
       }
-      return json(res, 200, list.all(actor, site, site, before, before).map(row => ({ ...row, voted: Boolean(row.voted) })));
+      return json(res, 200, list.all(actor, site, site, before, likes, before));
     }
     if (req.method === 'POST' && path === '/__preview/add') {
       const { site, code } = await body(req);
       const item = resolveCode(code, site);
       return json(res, 200, add.run(item.site, item.code).changes ? 'added' : 'duplicate');
     }
-    if (req.method === 'POST' && path === '/__preview/vote') {
-      const { id, voted } = await body(req);
+    if (req.method === 'POST' && (path === '/__preview/reaction' || path === '/__preview/vote')) {
+      const { id, direction, active, voted } = await body(req);
       if (!Number.isSafeInteger(id) || id < 1) return json(res, 400, { error: 'Invalid id' });
-      if (voted !== undefined && typeof voted !== 'boolean') return json(res, 400, { error: 'Invalid vote state' });
-      const result = setVote(id, actor, voted ?? true);
-      return json(res, 200, voted === undefined ? result.status : result);
+      if (path === '/__preview/vote') {
+        if (voted !== undefined && typeof voted !== 'boolean') return json(res, 400, { error: 'Invalid vote state' });
+        const { status, votes } = setReaction(id, actor, 'down', voted ?? true);
+        return json(res, 200, voted === undefined ? status : { status, votes });
+      }
+      if (!['up', 'down'].includes(direction) || typeof active !== 'boolean') {
+        return json(res, 400, { error: 'Invalid reaction state' });
+      }
+      return json(res, 200, setReaction(id, actor, direction, active));
     }
     return json(res, 404, { error: 'Not found' });
   } catch (error) {

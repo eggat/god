@@ -1,5 +1,5 @@
 import { platforms, resolveCode, getArtwork, getCommunityJmTitle } from './locations.mjs?v=20261218-6';
-import { connectBoard, pageSize } from './board.mjs?v=20261218-13';
+import { connectBoard, pageSize } from './board.mjs?v=20261218-14';
 import { mountAccount } from './account.mjs?v=20261218-13';
 
 if (window.top !== window.self) {
@@ -22,6 +22,7 @@ const removeDialog = byId('remove-dialog');
 const workTitleDialog = byId('work-title-dialog');
 let board;
 let rows = [];
+let pageCursor = null;
 let revision = 0;
 let lookupRevision = 0;
 let removeId;
@@ -182,41 +183,61 @@ function recommendation(row) {
   const card = artworkCard(result, 'card', row.title);
   observer.observe(card.cover);
   const actions = element('div', board.admin ? 'card-actions card-actions-admin' : 'card-actions');
-  const vote = element('button', 'secondary card-vote');
-  const voteLabel = element('span', '');
-  const voteCount = element('span', 'card-vote-count');
-  vote.append(voteLabel, ' ', voteCount);
-  function updateVoteLabel() {
-    voteLabel.textContent = row.voted ? '取消不推薦' : '不推薦';
-    voteCount.textContent = row.votes + '/3';
+  const reactions = [
+    { direction: 'up', emoji: '👍', label: '推薦', total: 'likes' },
+    { direction: 'down', emoji: '👎', label: '不推薦', total: 'votes' }
+  ];
+  for (const reaction of reactions) {
+    const button = element('button', 'secondary card-reaction');
+    button.type = 'button';
+    const icon = element('span', 'card-reaction-icon', reaction.emoji);
+    icon.setAttribute('aria-hidden', 'true');
+    const count = element('span', 'card-reaction-count');
+    button.append(icon, count);
+    button.addEventListener('click', () => applyReaction(reaction));
+    Object.assign(reaction, { button, count });
   }
-  updateVoteLabel();
-  vote.addEventListener('click', async () => {
+
+  function updateReactions() {
+    for (const { direction, label, total, button, count } of reactions) {
+      const selected = row.reaction === direction;
+      const votes = row[total];
+      count.textContent = votes > 99 ? '99+' : String(votes);
+      button.setAttribute('aria-label', `${label}，${votes} 票`);
+      button.setAttribute('aria-pressed', String(selected));
+      button.title = (selected ? '取消' : '') + label;
+    }
+  }
+
+  async function applyReaction({ direction, label }) {
     if (!requireAccount()) return;
-    vote.disabled = true;
+    for (const { button } of reactions) button.disabled = true;
     try {
-      const voted = !row.voted;
-      const { status, votes } = await board.setVote(row.id, voted);
-      if (status === 'rate_limited') {
+      const active = row.reaction !== direction;
+      const updated = await board.setReaction(row.id, direction, active);
+      if (updated.status === 'rate_limited') {
         notify('投票太頻繁，請稍後再試。');
         return;
       }
-      if (status === 'removed' || status === 'missing') {
-        notify(status === 'removed' ? '推薦已下架。' : '這筆推薦已下架。');
+      if (updated.status === 'removed' || updated.status === 'missing') {
+        notify(updated.status === 'removed' ? '推薦已下架。' : '這筆推薦已下架。');
         await refresh();
         return;
       }
-      row.voted = voted;
-      row.votes = votes;
-      updateVoteLabel();
-      notify(voted ? '已送出不推薦。' : '已取消不推薦。');
+      const rankChanged = updated.likes !== row.likes;
+      Object.assign(row, { reaction: updated.reaction, likes: updated.likes, votes: updated.votes });
+      updateReactions();
+      notify(active ? `已送出${label}。` : `已取消${label}。`);
+      if (rankChanged) await refresh();
     } catch {
       notify('投票失敗，請稍後再試。');
     } finally {
-      if (vote.isConnected) vote.disabled = false;
+      for (const { button } of reactions) button.disabled = false;
     }
-  });
-  actions.append(link(result.url, '開啟'), vote);
+  }
+
+  updateReactions();
+  actions.append(link(result.url, '開啟'), ...reactions.map(reaction => reaction.button));
   if (board.admin) {
     const remove = element('button', 'secondary', '直接下架');
     remove.addEventListener('click', () => {
@@ -241,9 +262,13 @@ async function refresh(append = false) {
   const request = ++revision;
   more.disabled = true;
   try {
-    const result = await board.list(filter.value || null, append ? rows.at(-1)?.id : null);
+    const result = await board.list(filter.value || null, append ? pageCursor : null);
     if (request !== revision) return;
-    const next = result.slice(0, pageSize);
+    const page = result.slice(0, pageSize);
+    const last = page.at(-1);
+    pageCursor = last ? { id: last.id, likes: last.likes } : null;
+    const loadedIds = new Set(append ? rows.map(row => row.id) : []);
+    const next = page.filter(row => !loadedIds.has(row.id));
     if (!append) clearCards();
     rows = append ? [...rows, ...next] : next;
     cards.append(...next.map(recommendation));

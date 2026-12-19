@@ -130,11 +130,11 @@ input::placeholder { color: var(--muted); }
 .card-body .platform-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card-actions {
   display: grid;
-  grid-template-columns: 2.75rem minmax(0, 1fr);
+  grid-template-columns: 2.75rem repeat(2, minmax(0, 1fr));
   gap: 6px;
   margin-block-start: auto;
 }
-.card-actions-admin { grid-template-columns: 2.75rem minmax(0, 1fr) 3.75rem; }
+.card-actions-admin { grid-template-columns: 2.5rem repeat(2, minmax(0, 1fr)) 3.75rem; }
 .card-actions > * {
   display: grid;
   align-items: center;
@@ -146,8 +146,10 @@ input::placeholder { color: var(--muted); }
 }
 .card-actions a { font-weight: 600; }
 .card-actions button { padding: 4px; }
-.card-vote { grid-template-columns: minmax(0, 1fr) auto; column-gap: 4px; }
-.card-vote-count { font-variant-numeric: tabular-nums; }
+.card-reaction { grid-auto-flow: column; justify-content: center; column-gap: 3px; }
+.card-reaction[aria-pressed="true"] { border-color: var(--muted); background: var(--raised); }
+.card-reaction-icon { filter: grayscale(1); }
+.card-reaction-count { font-variant-numeric: tabular-nums; }
 .lookup-card a { font-weight: 600; font-size: .85rem; }
 .lookup-card {
   display: grid;
@@ -178,8 +180,8 @@ dialog::backdrop { background: #0009; }
 }
 @media (max-width: 280px) {
   .card-body { padding-inline: 8px; }
-  .card-actions { grid-template-columns: 2rem minmax(0, 1fr); gap: 4px; }
-  .card-actions-admin { grid-template-columns: 2rem minmax(0, 1fr) 3.25rem; }
+  .card-actions { grid-template-columns: 2rem repeat(2, minmax(0, 1fr)); gap: 4px; }
+  .card-actions-admin { grid-template-columns: 2rem repeat(2, minmax(0, 1fr)) 3.25rem; }
   .card-actions > * { font-size: .6875rem; }
   .card-actions button { padding-inline: 2px; }
 }

@@ -50,13 +50,15 @@ export async function connectBoard() {
         const { error } = await client.auth.signOut({ scope: 'local' });
         if (error) throw error;
       },
-      list: (site, before) => rpc('ride_list', { p_site: site, p_before: before, p_limit: pageSize + 1 }),
+      list: (site, before) => rpc('ride_ranked_list', {
+        p_site: site, p_before_likes: before?.likes ?? null, p_before_id: before?.id ?? null, p_limit: pageSize + 1
+      }),
       add: (site, code, title) => rpc('ride_add', { p_site: site, p_code: code, p_title: title || null }),
       grantAdmin: (provider, username) => rpc('ride_grant_admin', { p_provider: provider, p_username: username }),
       listAdmins: () => rpc('ride_list_admins'),
       revokeAdmin: userId => rpc('ride_revoke_admin', { p_user_id: userId }),
       remove: id => rpc('ride_remove', { p_id: id }),
-      setVote: (id, voted) => rpc('ride_set_vote', { p_id: id, p_voted: voted })
+      setReaction: (id, direction, active) => rpc('ride_set_reaction', { p_id: id, p_direction: direction, p_active: active })
     };
   }
 
@@ -80,9 +82,11 @@ export async function connectBoard() {
     mode: 'local',
     account: getAccount(),
     setAccount(value) { localStorage.setItem(demoKey, value); },
-    list: (site, before) => request('list?' + new URLSearchParams({ site: site || '', before: before || '' })),
+    list: (site, before) => request('list?' + new URLSearchParams({
+      site: site || '', before: before?.id ?? '', likes: before?.likes ?? ''
+    })),
     add: (site, code) => request('add', { site, code }),
-    setVote: (id, voted) => request('vote', { id, voted })
+    setReaction: (id, direction, active) => request('reaction', { id, direction, active })
   };
 }
 
