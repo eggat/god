@@ -25,6 +25,7 @@ export async function connectBoard() {
     return {
       mode: 'cloud',
       admin,
+      accountId: user?.id,
       account: localName || user?.user_metadata?.user_name || (user ? '已登入' : ''),
       async signIn() {
         const requested = await client.auth.signInWithOAuth({

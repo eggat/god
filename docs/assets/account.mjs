@@ -21,13 +21,22 @@ export function mountAccount(board, onViewChange) {
   const roster = dialog.querySelector('.account-roster');
   const rosterList = roster.querySelector('ul');
   const rosterStatus = roster.querySelector('[role="status"]');
+  const viewKey = board.admin && board.accountId ? `ride-member-view:${board.accountId}` : null;
   let registering = false;
   let memberView = false;
   let rosterRevision = 0;
   const isAdminView = () => board.admin && !memberView;
 
-  function updateAccountLabel() {
+  if (viewKey) {
+    try {
+      memberView = localStorage.getItem(viewKey) === '1';
+    } catch { /* The view can still be switched for this page. */ }
+  }
+
+  function updateAccountView() {
     trigger.textContent = isAdminView() ? '管理員' : board.account ? '帳號' : '登入';
+    viewBanner.hidden = !memberView;
+    onViewChange(memberView);
   }
 
   function setMemberView(enabled) {
@@ -36,12 +45,16 @@ export function mountAccount(board, onViewChange) {
       rosterRevision += 1;
       rosterList.replaceChildren();
     }
-    updateAccountLabel();
-    viewBanner.hidden = !enabled;
-    onViewChange(enabled);
+    if (viewKey) {
+      try {
+        if (enabled) localStorage.setItem(viewKey, '1');
+        else localStorage.removeItem(viewKey);
+      } catch { /* Keep the new view active for this page. */ }
+    }
+    updateAccountView();
   }
 
-  updateAccountLabel();
+  updateAccountView();
   trigger.hidden = false;
 
   function mode(signUp) {
