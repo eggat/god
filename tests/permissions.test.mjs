@@ -181,6 +181,38 @@ test('the roster distinguishes same-name admins and only allows a current admin 
   await assert.rejects(database.query('select public.ride_remove(1)'), /Administrator required/);
 });
 
+test('only the designated GitHub administrator is protected from removal', async t => {
+  const database = await setup(t);
+  const owner = await account(database, { admin: true });
+  const siteAccount = await account(database, { admin: true, email: 'eggat@accounts.night-ride.invalid' });
+  const moderator = await account(database, { admin: true });
+  const member = await account(database);
+  await database.query(`insert into auth.identities (user_id, provider, provider_id, identity_data)
+    values ($1, 'github', '123', '{"user_name":"eggat"}')`, [owner.sub]);
+  await database.query('update ride_private.admin_account set is_owner = true where user_id = $1', [owner.sub]);
+  const revoke = target => scalar(database, 'select public.ride_revoke_admin($1)', [target]);
+
+  await asRole(database, 'anon');
+  await assert.rejects(database.query('select * from public.ride_admin_roster()'), /permission denied/);
+  await asRole(database, 'authenticated', member);
+  await assert.rejects(database.query('select * from public.ride_admin_roster()'), /Administrator required/);
+
+  await asRole(database, 'authenticated', moderator);
+  const { rows } = await database.query('select * from public.ride_admin_roster()');
+  assert.deepEqual(rows[0], {
+    user_id: owner.sub, username: 'eggat', provider: 'github', is_self: false, is_owner: true
+  });
+  assert.equal(rows.find(row => row.user_id === siteAccount.sub).is_owner, false);
+  await assert.rejects(database.query('update ride_private.admin_account set is_owner = true'), /permission denied/);
+  assert.equal(await revoke(owner.sub), 'protected');
+  assert.equal(await revoke(siteAccount.sub), 'revoked');
+
+  await asRole(database, 'authenticated', owner);
+  assert.equal(await scalar(database, 'select public.ride_is_admin()'), true);
+  assert.equal(await revoke(owner.sub), 'self');
+  assert.equal(await revoke(moderator.sub), 'revoked');
+});
+
 test('administrator view syncs between sessions and a legacy preference cannot undo an explicit return', async t => {
   const database = await setup(t);
   const first = await account(database, { admin: true });

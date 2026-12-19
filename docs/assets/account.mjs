@@ -170,10 +170,10 @@ export async function mountAccount(board, onViewChange) {
     const detail = document.createElement('span');
     const provider = { site: '站內帳號', github: 'GitHub', other: '其他登入方式' }[admin.provider];
     username.textContent = admin.username || '未提供使用者名稱';
-    detail.textContent = provider + (admin.is_self ? ' · 自己' : '');
+    detail.textContent = provider + (admin.is_owner ? ' · 最高權限管理員' : '') + (admin.is_self ? ' · 自己' : '');
     identity.append(username, detail);
     row.append(identity);
-    if (admin.is_self) return row;
+    if (admin.is_self || admin.is_owner) return row;
 
     const revoke = document.createElement('button');
     revoke.type = 'button';
@@ -185,10 +185,11 @@ export async function mountAccount(board, onViewChange) {
       const messages = {
         revoked: `已取消「${username.textContent}」（${provider}）的管理員權限。`,
         missing: '這個帳號已從管理員名單移除。',
-        self: '不能取消自己的管理員權限。'
+        self: '不能取消自己的管理員權限。',
+        protected: '最高權限管理員無法移除。'
       };
       status.textContent = Object.hasOwn(messages, result) ? messages[result] : '取消失敗，請確認管理員登入狀態。';
-      if (result === 'revoked' || result === 'missing') {
+      if (result === 'revoked' || result === 'missing' || result === 'protected') {
         if (document.activeElement === revoke) roster.querySelector('h3').focus();
         await refreshRoster();
       }
