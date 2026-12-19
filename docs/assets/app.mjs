@@ -39,21 +39,6 @@ for (const id of ['lookup-site', 'add-site', 'filter']) {
   for (const [site, platform] of Object.entries(platforms)) select.add(new Option(platform.label, site));
 }
 
-const themeButton = byId('theme');
-function updateTheme() {
-  const dark = document.documentElement.dataset.theme === 'dark';
-  themeButton.title = dark ? '切換為淺色模式' : '切換為深色模式';
-  themeButton.setAttribute('aria-label', themeButton.title);
-  themeButton.firstElementChild.textContent = dark ? '☀' : '☾';
-}
-updateTheme();
-themeButton.addEventListener('click', () => {
-  const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-  document.documentElement.dataset.theme = theme;
-  try { localStorage.setItem('ride-theme', theme); } catch { /* Use the new theme for this page. */ }
-  updateTheme();
-});
-
 function element(tag, className, content) {
   const node = document.createElement(tag);
   if (className) node.className = className;
