@@ -102,12 +102,28 @@ input::placeholder { color: var(--muted); }
 .card-body { display: flex; flex: 1; flex-direction: column; gap: 8px; padding: 12px; }
 .card-body h3, .lookup-card h3 { font-size: 1rem; overflow-wrap: anywhere; }
 .card-body h3 {
+  --title-lines: 4;
+  flex: none;
+  block-size: calc(var(--title-lines) * 1lh);
+  line-height: 1.35;
+}
+.card-title-button {
+  display: grid;
+  align-content: start;
+  inline-size: 100%;
+  block-size: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: start;
+}
+.card-title-button:hover, .card-title-button:focus-visible { text-decoration: underline; }
+.card-title-text {
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  flex: none;
-  block-size: 2lh;
+  -webkit-line-clamp: var(--title-lines);
+  line-clamp: var(--title-lines);
   overflow: hidden;
 }
 .platform-name { font-size: .75rem; color: var(--muted); }
@@ -146,6 +162,8 @@ input::placeholder { color: var(--muted); }
 dialog { width: min(32rem, calc(100% - 24px)); border: 1px solid var(--edge); padding: 16px; border-radius: 7px; background: var(--surface); color: var(--text); }
 dialog::backdrop { background: #0009; }
 .dialog-header { margin-bottom: 10px; }
+#work-title-dialog { max-block-size: calc(100% - 24px); overflow: auto; }
+#full-work-title { overflow-wrap: anywhere; }
 #add-form { display: grid; gap: 7px; }
 .remove-actions { justify-content: flex-end; margin-top: 14px; }
 .more { margin-top: 12px; }

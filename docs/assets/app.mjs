@@ -19,6 +19,7 @@ const more = byId('more');
 const addDialog = byId('add-dialog');
 const addForm = byId('add-form');
 const removeDialog = byId('remove-dialog');
+const workTitleDialog = byId('work-title-dialog');
 let board;
 let rows = [];
 let revision = 0;
@@ -92,12 +93,22 @@ function artworkCard(result, className, fallbackTitle = '') {
   const placeholder = element('span', '', '縮圖暫無');
   cover.append(placeholder);
   const title = element('h3');
-  function showTitle(value) {
-    title.textContent = value || '作品標題暫無';
-    if (className === 'card') title.title = value || '';
+  const isRecommendation = className === 'card';
+  const titleText = isRecommendation ? element('span', 'card-title-text') : title;
+  titleText.textContent = fallbackTitle || '作品標題暫無';
+  if (isRecommendation) {
+    const titleButton = element('button', 'card-title-button');
+    titleButton.type = 'button';
+    titleButton.setAttribute('aria-haspopup', 'dialog');
+    titleButton.setAttribute('aria-controls', workTitleDialog.id);
+    titleButton.append(titleText);
+    titleButton.addEventListener('click', () => {
+      byId('full-work-title').textContent = titleText.textContent;
+      workTitleDialog.showModal();
+    });
+    title.append(titleButton);
   }
-  showTitle(fallbackTitle);
-  const body = element('div', className === 'card' ? 'card-body' : '');
+  const body = element('div', isRecommendation ? 'card-body' : '');
   body.append(element('p', 'platform-name', meta), title);
   container.append(cover, body);
 
@@ -123,7 +134,7 @@ function artworkCard(result, className, fallbackTitle = '') {
     let sourceTitle = '';
     const community = isJm && !fallbackTitle
       ? getCommunityJmTitle(result.code).then(value => {
-          if (!sourceTitle && value && container.isConnected) showTitle(value);
+          if (!sourceTitle && value && container.isConnected) titleText.textContent = value;
         })
       : null;
     if (isJm) showCover(platforms.jmcomic.covers(result.code));
@@ -131,7 +142,7 @@ function artworkCard(result, className, fallbackTitle = '') {
     const artwork = await getArtwork(result.site, result.code);
     if (container.isConnected && artwork.title) {
       sourceTitle = artwork.title;
-      showTitle(sourceTitle);
+      titleText.textContent = sourceTitle;
     }
     if (!isJm) showCover(artwork.covers);
     await community;
@@ -305,6 +316,7 @@ addForm.addEventListener('submit', async event => {
   }
 });
 
+byId('close-work-title').addEventListener('click', () => workTitleDialog.close());
 byId('cancel-remove').addEventListener('click', () => removeDialog.close());
 byId('remove-form').addEventListener('submit', async event => {
   event.preventDefault();
