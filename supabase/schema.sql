@@ -109,21 +109,25 @@ returns boolean language sql stable security definer set search_path = '' as $$
 $$;
 
 -- Administrator delegation
+-- Owner-only delegation
 create or replace function ride_private.lock_admin_roster()
 returns uuid language plpgsql set search_path = '' as $$
 declare
-  actor uuid;
+  actor uuid := ride_private.current_member();
 begin
-  if not public.ride_is_admin() then raise exception 'Administrator required' using errcode = '42501'; end if;
-  -- Serialize roster changes so two administrators cannot revoke each other concurrently.
+  if not exists (select 1 from ride_private.admin_account a where a.user_id = actor and a.is_owner) then
+    raise exception 'Owner permission required' using errcode = '42501';
+  end if;
+  -- Recheck the active owner's authority after serializing roster changes.
   lock table ride_private.admin_account in share row exclusive mode;
   actor := ride_private.current_member();
-  perform 1 from ride_private.admin_account a where a.user_id = actor for key share;
-  if not found then raise exception 'Administrator required' using errcode = '42501'; end if;
+  perform 1 from ride_private.admin_account a where a.user_id = actor and a.is_owner for key share;
+  if not found then raise exception 'Owner permission required' using errcode = '42501'; end if;
   return actor;
 end
 $$;
 revoke all on function ride_private.lock_admin_roster() from public, anon, authenticated;
+-- End owner-only delegation
 
 create or replace function public.ride_grant_admin(p_provider text, p_username text)
 returns text language plpgsql security definer set search_path = '' as $$

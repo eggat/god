@@ -135,8 +135,10 @@ export async function mountAccount(board, onViewChange) {
     form.hidden = oauth.hidden = Boolean(board.account);
     const adminView = isAdminView();
     dialog.classList.toggle('account-dialog-admin', adminView);
-    grant.hidden = roster.hidden = enterMemberView.hidden = !adminView;
+    roster.hidden = enterMemberView.hidden = !adminView;
+    grant.hidden = true;
     grant.reset();
+    rosterList.replaceChildren();
     if (board.account) {
       title.textContent = adminView ? '管理員帳號' : '我的帳號';
       member.querySelector('p').textContent = board.account;
@@ -163,7 +165,7 @@ export async function mountAccount(board, onViewChange) {
     }
   }
 
-  function adminRow(admin) {
+  function adminRow(admin, canManageAdmins) {
     const row = document.createElement('li');
     const identity = document.createElement('div');
     const username = document.createElement('strong');
@@ -173,7 +175,7 @@ export async function mountAccount(board, onViewChange) {
     detail.textContent = provider + (admin.is_owner ? ' · 最高權限管理員' : '') + (admin.is_self ? ' · 自己' : '');
     identity.append(username, detail);
     row.append(identity);
-    if (admin.is_self || admin.is_owner) return row;
+    if (!canManageAdmins || admin.is_self || admin.is_owner) return row;
 
     const revoke = document.createElement('button');
     revoke.type = 'button';
@@ -188,7 +190,7 @@ export async function mountAccount(board, onViewChange) {
         self: '不能取消自己的管理員權限。',
         protected: '最高權限管理員無法移除。'
       };
-      status.textContent = Object.hasOwn(messages, result) ? messages[result] : '取消失敗，請確認管理員登入狀態。';
+      status.textContent = Object.hasOwn(messages, result) ? messages[result] : '取消失敗，請確認最高權限管理員登入狀態。';
       if (result === 'revoked' || result === 'missing' || result === 'protected') {
         if (document.activeElement === revoke) roster.querySelector('h3').focus();
         await refreshRoster();
@@ -204,7 +206,9 @@ export async function mountAccount(board, onViewChange) {
     rosterStatus.textContent = '正在載入管理員名單…';
     const admins = await board.listAdmins().catch(() => null);
     if (revision !== rosterRevision) return;
-    rosterList.replaceChildren(...(admins || []).map(adminRow));
+    const canManageAdmins = admins?.some(admin => admin.is_self && admin.is_owner) ?? false;
+    grant.hidden = !canManageAdmins;
+    rosterList.replaceChildren(...(admins || []).map(admin => adminRow(admin, canManageAdmins)));
     rosterStatus.textContent = admins ? '' : '無法載入管理員名單，請確認管理員登入狀態。';
   }
 
@@ -233,6 +237,7 @@ export async function mountAccount(board, onViewChange) {
     void board.watchMemberView(syncMemberView);
     grant.addEventListener('submit', event => {
       event.preventDefault();
+      if (grant.hidden || !isAdminView()) return;
       const provider = grant.elements.provider.value;
       const username = grant.elements.username.value.trim().toLowerCase();
       const label = grant.elements.provider.selectedOptions[0].textContent;
@@ -245,7 +250,7 @@ export async function mountAccount(board, onViewChange) {
           ambiguous: '有多筆符合的帳號，請確認對方的 GitHub 帳號資訊。',
           invalid: '請確認使用者名稱的格式。'
         };
-        status.textContent = Object.hasOwn(messages, result) ? messages[result] : '授權失敗，請確認管理員登入狀態。';
+        status.textContent = Object.hasOwn(messages, result) ? messages[result] : '授權失敗，請確認最高權限管理員登入狀態。';
         if (result === 'granted') {
           grant.reset();
           await refreshRoster();

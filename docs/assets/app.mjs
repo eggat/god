@@ -1,6 +1,6 @@
 import { platforms, resolveCode, getArtwork, getCommunityJmTitle } from './locations.mjs?v=20261218-6';
 import { connectBoard, pageSize } from './board.mjs?v=20261218-20';
-import { mountAccount } from './account.mjs?v=20261218-19';
+import { mountAccount } from './account.mjs?v=20261218-20';
 
 if (window.top !== window.self) {
   const open = document.createElement('a');

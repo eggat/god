@@ -54,7 +54,7 @@ async function scalar(database, sql, params = []) {
   return Object.values(row)[0];
 }
 
-async function account(database, { admin = false, confirmed = true, banned = false, expired = false, email = null } = {}) {
+async function account(database, { admin = false, owner = false, confirmed = true, banned = false, expired = false, email = null } = {}) {
   const user = randomUUID();
   const session = randomUUID();
   await database.query(
@@ -63,7 +63,7 @@ async function account(database, { admin = false, confirmed = true, banned = fal
   );
   await database.query("insert into auth.sessions values ($1, $2, case when $3 then now()-interval '1 hour' end)",
     [session, user, expired]);
-  if (admin) await database.query("insert into ride_private.admin_account(user_id) values ($1)", [user]);
+  if (admin || owner) await database.query('insert into ride_private.admin_account(user_id, is_owner) values ($1, $2)', [user, owner]);
   return { sub: user, session_id: session };
 }
 
@@ -88,7 +88,7 @@ test('guests can read the board and cannot write or see private records', async 
   await assert.rejects(database.query('select public.ride_revoke_admin(null)'), /permission denied/);
 });
 
-test('the existing admin can grant a distinct account by login method, with live sessions and no duplicate grants', async t => {
+test('the owner can grant accounts by login method and requires a live session', async t => {
   const moderator = { sub: randomUUID(), session_id: randomUUID() };
   const database = await setup(t, moderator);
   const siteUser = await account(database, { email: 'sample@accounts.night-ride.invalid' });
@@ -99,11 +99,15 @@ test('the existing admin can grant a distinct account by login method, with live
   const grant = (provider, name) => scalar(database, 'select public.ride_grant_admin($1, $2)', [provider, name]);
 
   await asRole(database, 'authenticated', siteUser);
-  await assert.rejects(grant('site', 'sample'), /Administrator required/);
+  await assert.rejects(grant('site', 'sample'), /Owner permission required/);
   await assert.rejects(database.query('select user_id from ride_private.admin_account'), /permission denied/);
 
   await asRole(database, 'authenticated', moderator);
   assert.equal(await scalar(database, 'select public.ride_is_admin()'), true);
+  await assert.rejects(grant('site', 'sample'), /Owner permission required/);
+  await database.exec('reset role');
+  await database.query('update ride_private.admin_account set is_owner = true where user_id = $1', [moderator.sub]);
+  await asRole(database, 'authenticated', moderator);
   assert.equal(await grant('site', 'banned'), 'missing');
   assert.equal(await grant('site', ' Sample '), 'granted');
   assert.equal(await grant('site', 'sample'), 'already_admin');
@@ -114,17 +118,19 @@ test('the existing admin can grant a distinct account by login method, with live
 
   await asRole(database, 'authenticated', siteUser);
   assert.equal(await scalar(database, 'select public.ride_is_admin()'), true);
+  await assert.rejects(grant('github', 'sample'), /Owner permission required/);
+  await asRole(database, 'authenticated', moderator);
   assert.equal(await grant('github', 'sample'), 'granted');
 
   await database.exec('reset role');
   assert.equal(await scalar(database, 'select granted_by from ride_private.admin_account where user_id=$1', [siteUser.sub]), moderator.sub);
-  assert.equal(await scalar(database, 'select granted_by from ride_private.admin_account where user_id=$1', [githubUser.sub]), siteUser.sub);
+  assert.equal(await scalar(database, 'select granted_by from ride_private.admin_account where user_id=$1', [githubUser.sub]), moderator.sub);
   assert.equal(await scalar(database, 'select count(*)::integer from ride_private.admin_account where user_id=$1', [bannedUser.sub]), 0);
   await database.exec(schema);
   assert.equal(await scalar(database, 'select count(*)::integer from ride_private.admin_account'), 3);
   await database.query('delete from auth.sessions where id=$1', [moderator.session_id]);
   await asRole(database, 'authenticated', moderator);
-  await assert.rejects(grant('site', 'sample'), /Administrator required/);
+  await assert.rejects(grant('site', 'sample'), /Owner permission required/);
 });
 
 test('writes need a confirmed user and a live session belonging to that user', async t => {
@@ -147,9 +153,9 @@ test('writes need a confirmed user and a live session belonging to that user', a
   await assert.rejects(database.query("select public.ride_vote(1)"), /Sign-in required/);
 });
 
-test('the roster distinguishes same-name admins and only allows a current admin to revoke someone else', async t => {
+test('the roster distinguishes same-name admins and allows the owner to revoke only another administrator', async t => {
   const database = await setup(t);
-  const first = await account(database, { admin: true, email: 'sample@accounts.night-ride.invalid' });
+  const first = await account(database, { owner: true, email: 'sample@accounts.night-ride.invalid' });
   const second = await account(database, { admin: true });
   const member = await account(database);
   await database.query(`insert into auth.identities (user_id, provider, provider_id, identity_data)
@@ -159,7 +165,7 @@ test('the roster distinguishes same-name admins and only allows a current admin 
 
   await asRole(database, 'authenticated', member);
   await assert.rejects(list(), /Administrator required/);
-  await assert.rejects(revoke(first.sub), /Administrator required/);
+  await assert.rejects(revoke(first.sub), /Owner permission required/);
 
   await asRole(database, 'authenticated', first);
   assert.deepEqual((await list()).rows, [
@@ -176,20 +182,19 @@ test('the roster distinguishes same-name admins and only allows a current admin 
   assert.equal(await scalar(database, 'select public.ride_is_admin()'), false);
   assert.equal(await scalar(database, "select public.ride_add('jmcomic','601','Member recommendation')"), 'added');
   await assert.rejects(list(), /Administrator required/);
-  await assert.rejects(revoke(first.sub), /Administrator required/);
-  await assert.rejects(database.query("select public.ride_grant_admin('github', 'sample')"), /Administrator required/);
+  await assert.rejects(revoke(first.sub), /Owner permission required/);
+  await assert.rejects(database.query("select public.ride_grant_admin('github', 'sample')"), /Owner permission required/);
   await assert.rejects(database.query('select public.ride_remove(1)'), /Administrator required/);
 });
 
 test('only the designated GitHub administrator is protected from removal', async t => {
   const database = await setup(t);
-  const owner = await account(database, { admin: true });
+  const owner = await account(database, { owner: true });
   const siteAccount = await account(database, { admin: true, email: 'eggat@accounts.night-ride.invalid' });
   const moderator = await account(database, { admin: true });
   const member = await account(database);
   await database.query(`insert into auth.identities (user_id, provider, provider_id, identity_data)
     values ($1, 'github', '123', '{"user_name":"eggat"}')`, [owner.sub]);
-  await database.query('update ride_private.admin_account set is_owner = true where user_id = $1', [owner.sub]);
   const revoke = target => scalar(database, 'select public.ride_revoke_admin($1)', [target]);
 
   await asRole(database, 'anon');
@@ -204,19 +209,22 @@ test('only the designated GitHub administrator is protected from removal', async
   });
   assert.equal(rows.find(row => row.user_id === siteAccount.sub).is_owner, false);
   await assert.rejects(database.query('update ride_private.admin_account set is_owner = true'), /permission denied/);
-  assert.equal(await revoke(owner.sub), 'protected');
-  assert.equal(await revoke(siteAccount.sub), 'revoked');
+  await assert.rejects(revoke(owner.sub), /Owner permission required/);
+  await assert.rejects(revoke(siteAccount.sub), /Owner permission required/);
+  assert.equal(await scalar(database, "select public.ride_add('jmcomic','602','Moderator test')"), 'added');
+  assert.equal(await scalar(database, 'select public.ride_remove(1)'), 'removed');
 
   await asRole(database, 'authenticated', owner);
   assert.equal(await scalar(database, 'select public.ride_is_admin()'), true);
   assert.equal(await revoke(owner.sub), 'self');
+  assert.equal(await revoke(siteAccount.sub), 'revoked');
   assert.equal(await revoke(moderator.sub), 'revoked');
 });
 
 test('administrator view syncs between sessions and a legacy preference cannot undo an explicit return', async t => {
   const database = await setup(t);
   const first = await account(database, { admin: true });
-  const second = await account(database, { admin: true });
+  const second = await account(database, { owner: true });
   const member = await account(database);
   const anotherSession = { ...first, session_id: randomUUID() };
   await database.query('insert into auth.sessions (id, user_id) values ($1, $2)', [
@@ -261,7 +269,7 @@ test('administrator view syncs between sessions and a legacy preference cannot u
 test('view changes broadcast only an invalidation to the owning administrator', async t => {
   const database = await setup(t);
   const first = await account(database, { admin: true });
-  const second = await account(database, { admin: true });
+  const second = await account(database, { owner: true });
   const member = await account(database);
   const topic = 'ride-admin-view:' + first.sub;
   const joinTopic = () => scalar(database, "select set_config('realtime.topic', $1, false)", [topic]);
