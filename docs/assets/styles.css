@@ -8,6 +8,9 @@
   --muted: #b3b3b3;
   --accent: #f5f5f5;
   --accent-text: #111;
+  --reaction-bg: #411b21;
+  --reaction-text: #ffb9be;
+  --reaction-edge: #e1747e;
   --gutter: clamp(12px, 1.6vw, 24px);
 }
 
@@ -21,6 +24,9 @@
   --muted: #535353;
   --accent: #161616;
   --accent-text: #fff;
+  --reaction-bg: #ffe8e9;
+  --reaction-text: #8b1e2b;
+  --reaction-edge: #ba404d;
 }
 
 * { box-sizing: border-box; }
@@ -147,7 +153,11 @@ input::placeholder { color: var(--muted); }
 .card-actions a { font-weight: 600; }
 .card-actions button { padding: 4px; }
 .card-reaction { grid-auto-flow: column; justify-content: center; column-gap: 3px; }
-.card-reaction[aria-pressed="true"] { border-color: var(--muted); background: var(--raised); }
+.card-reaction[aria-pressed="true"] {
+  border-color: var(--reaction-edge);
+  background: var(--reaction-bg);
+  color: var(--reaction-text);
+}
 .card-reaction-icon { filter: grayscale(1); }
 .card-reaction-count { font-variant-numeric: tabular-nums; }
 .lookup-card a { font-weight: 600; font-size: .85rem; }
