@@ -2,10 +2,11 @@ const usernamePattern = /^[a-z0-9_]{4,24}$/;
 const registrationPassword = /^[!-~]{8,72}$/;
 const passwordHint = '新密碼至少 8 字元，只接受英文字母、數字和半形符號';
 
-export function mountAccount(board, onViewChange) {
+export async function mountAccount(board, onViewChange) {
   const trigger = document.getElementById('account');
   const viewBanner = document.getElementById('member-view');
   const exitMemberView = document.getElementById('exit-member-view');
+  const viewStatus = document.getElementById('member-view-status');
 
   const dialog = document.getElementById('account-template').content.firstElementChild.cloneNode(true);
   dialog.querySelector('.account-register-hint').textContent = passwordHint;
@@ -27,10 +28,17 @@ export function mountAccount(board, onViewChange) {
   let rosterRevision = 0;
   const isAdminView = () => board.admin && !memberView;
 
-  if (viewKey) {
+  function cacheMemberView(enabled) {
+    if (!viewKey) return;
     try {
-      memberView = localStorage.getItem(viewKey) === '1';
-    } catch { /* The view can still be switched for this page. */ }
+      if (enabled) localStorage.setItem(viewKey, '1');
+      else localStorage.removeItem(viewKey);
+    } catch { /* The view is stored on the account. */ }
+  }
+
+  function showViewStatus(message) {
+    viewStatus.textContent = message;
+    viewStatus.hidden = !message;
   }
 
   function updateAccountView() {
@@ -39,21 +47,43 @@ export function mountAccount(board, onViewChange) {
     onViewChange(memberView);
   }
 
-  function setMemberView(enabled) {
+  async function setMemberView(enabled, button) {
+    button.disabled = true;
+    status.textContent = '';
+    showViewStatus('');
+    try {
+      await board.saveMemberView(enabled);
+    } catch {
+      const message = '無法儲存視角，請稍後再試。';
+      if (enabled) status.textContent = message;
+      else showViewStatus(message);
+      return false;
+    } finally {
+      button.disabled = false;
+    }
     memberView = enabled;
     if (enabled) {
       rosterRevision += 1;
       rosterList.replaceChildren();
     }
-    if (viewKey) {
-      try {
-        if (enabled) localStorage.setItem(viewKey, '1');
-        else localStorage.removeItem(viewKey);
-      } catch { /* Keep the new view active for this page. */ }
-    }
+    cacheMemberView(enabled);
     updateAccountView();
+    return true;
   }
 
+  if (board.admin) {
+    let cached = false;
+    try {
+      cached = Boolean(viewKey && localStorage.getItem(viewKey) === '1');
+    } catch { /* Continue with the account preference. */ }
+    try {
+      memberView = (await board.loadMemberView(cached)) === true;
+      cacheMemberView(memberView);
+    } catch {
+      memberView = true;
+      showViewStatus('目前無法同步視角，請重新整理後再試。');
+    }
+  }
   updateAccountView();
   trigger.hidden = false;
 
@@ -167,14 +197,14 @@ export function mountAccount(board, onViewChange) {
   });
 
   if (board.admin) {
-    enterMemberView.addEventListener('click', () => {
-      dialog.close();
-      setMemberView(true);
-      exitMemberView.focus();
+    enterMemberView.addEventListener('click', async () => {
+      if (await setMemberView(true, enterMemberView)) {
+        dialog.close();
+        exitMemberView.focus();
+      }
     });
-    exitMemberView.addEventListener('click', () => {
-      setMemberView(false);
-      trigger.focus();
+    exitMemberView.addEventListener('click', async () => {
+      if (await setMemberView(false, exitMemberView)) trigger.focus();
     });
     grant.addEventListener('submit', event => {
       event.preventDefault();

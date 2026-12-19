@@ -171,6 +171,51 @@ test('the roster distinguishes same-name admins and only allows a current admin 
   await assert.rejects(database.query('select public.ride_remove(1)'), /Administrator required/);
 });
 
+test('administrator view syncs between sessions and a legacy preference cannot undo an explicit return', async t => {
+  const database = await setup(t);
+  const first = await account(database, { admin: true });
+  const second = await account(database, { admin: true });
+  const member = await account(database);
+  const anotherSession = { ...first, session_id: randomUUID() };
+  await database.query('insert into auth.sessions (id, user_id) values ($1, $2)', [
+    anotherSession.session_id, first.sub
+  ]);
+  const read = () => scalar(database, 'select public.ride_admin_view()');
+  const save = (enabled, initializeOnly = false) => scalar(
+    database, 'select public.ride_admin_view($1, $2)', [enabled, initializeOnly]
+  );
+
+  await asRole(database, 'anon');
+  await assert.rejects(read(), /permission denied/);
+  await asRole(database, 'authenticated', member);
+  await assert.rejects(read(), /Administrator required/);
+  await assert.rejects(save(true), /Administrator required/);
+
+  await asRole(database, 'authenticated', first);
+  assert.equal(await read(), null);
+  assert.equal(await save(true, true), true);
+  await assert.rejects(database.query('select * from ride_private.admin_view_preferences'), /permission denied/);
+
+  await asRole(database, 'authenticated', anotherSession);
+  assert.equal(await read(), true);
+  assert.equal(await save(false), false);
+  await asRole(database, 'authenticated', first);
+  assert.equal(await save(true, true), false);
+  assert.equal(await save(true), true);
+
+  await asRole(database, 'authenticated', second);
+  assert.equal(await read(), null);
+  assert.equal(await save(false), false);
+  await asRole(database, 'authenticated', { ...first, session_id: second.session_id });
+  await assert.rejects(save(false), /Administrator required/);
+
+  await asRole(database, 'authenticated', second);
+  assert.equal(await scalar(database, 'select public.ride_revoke_admin($1)', [first.sub]), 'revoked');
+  await asRole(database, 'authenticated', anotherSession);
+  await assert.rejects(read(), /Administrator required/);
+  await assert.rejects(save(false), /Administrator required/);
+});
+
 test('a member can cancel their own vote and three current votes still remove a pick', async t => {
   const database = await setup(t);
   const first = await account(database);

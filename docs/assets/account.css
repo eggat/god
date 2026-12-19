@@ -8,6 +8,7 @@
   border-bottom: 1px solid var(--edge);
   font-size: .875rem;
 }
+.member-view [role="status"] { flex-basis: 100%; color: var(--muted); }
 .account-dialog { width: min(28rem, calc(100% - 24px)); }
 .account-dialog-admin {
   margin-block: min(8vh, 3rem) auto;

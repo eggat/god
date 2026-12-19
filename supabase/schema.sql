@@ -204,6 +204,40 @@ grant execute on function public.ride_grant_admin(text, text), public.ride_list_
   public.ride_revoke_admin(uuid) to authenticated;
 -- End administrator delegation
 
+-- Administrator view preference
+create table if not exists ride_private.admin_view_preferences (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  member_view boolean not null
+);
+alter table ride_private.admin_view_preferences enable row level security;
+revoke all on ride_private.admin_view_preferences from public, anon, authenticated;
+
+create or replace function public.ride_admin_view(
+  p_member_view boolean default null, p_initialize_only boolean default false
+)
+returns boolean language plpgsql security definer set search_path = '' as $$
+declare
+  actor uuid := ride_private.current_member();
+begin
+  if not exists (select 1 from ride_private.admin_account a where a.user_id = actor) then
+    raise exception 'Administrator required' using errcode = '42501';
+  end if;
+
+  if p_member_view is not null then
+    insert into ride_private.admin_view_preferences as preference (user_id, member_view)
+    values (actor, p_member_view)
+    on conflict (user_id) do update set member_view = excluded.member_view
+    where not coalesce(p_initialize_only, false)
+      and preference.member_view is distinct from excluded.member_view;
+  end if;
+
+  return (select p.member_view from ride_private.admin_view_preferences p where p.user_id = actor);
+end
+$$;
+revoke all on function public.ride_admin_view(boolean, boolean) from public, anon, authenticated;
+grant execute on function public.ride_admin_view(boolean, boolean) to authenticated;
+-- End administrator view preference
+
 drop function if exists public.ride_list(text, integer, integer);
 -- Recommendation lists
 create or replace function public.ride_list(p_site text, p_before integer, p_limit integer)

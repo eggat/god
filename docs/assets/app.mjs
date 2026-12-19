@@ -1,6 +1,6 @@
 import { platforms, resolveCode, getArtwork, getCommunityJmTitle } from './locations.mjs?v=20261218-6';
-import { connectBoard, pageSize } from './board.mjs?v=20261218-16';
-import { mountAccount } from './account.mjs?v=20261218-16';
+import { connectBoard, pageSize } from './board.mjs?v=20261218-17';
+import { mountAccount } from './account.mjs?v=20261218-17';
 
 if (window.top !== window.self) {
   const open = document.createElement('a');
@@ -383,7 +383,7 @@ try {
       demo.hidden = false;
       demo.value = board.account;
     } else {
-      mountAccount(board, enabled => {
+      await mountAccount(board, enabled => {
         previewingMember = enabled;
         cards.classList.toggle('cards-admin', board.admin && !enabled);
       });
