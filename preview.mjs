@@ -38,7 +38,9 @@ const list = db.prepare(`
     from recommendations r left join votes v on v.recommendation_id = r.id
     where (? = '' or r.site = ?) group by r.id
   )
-  select * from ranked where (? = 0 or (likes, id) < (?, ?)) order by likes desc, id desc limit 25
+  select id, site, code, likes, votes, reaction from ranked
+  where (? = 0 or (case when ? = 'latest' then 0 else likes end, id) < (?, ?))
+  order by case when ? = 'latest' then 0 else likes end desc, id desc limit 25
 `);
 const add = db.prepare('insert into recommendations (site, code) values (?, ?) on conflict (site, code) do nothing');
 const existing = db.prepare('select id from recommendations where id = ?');
@@ -122,11 +124,13 @@ createServer(async (req, res) => {
       const site = url.searchParams.get('site') || '';
       const before = Number(url.searchParams.get('before'));
       const likes = Number(url.searchParams.get('likes'));
-      if ((site && !Object.hasOwn(platforms, site)) || !Number.isSafeInteger(before) || before < 0 ||
+      const sort = url.searchParams.get('sort') ?? 'likes';
+      if (!['likes', 'latest'].includes(sort) || (site && !Object.hasOwn(platforms, site)) ||
+          !Number.isSafeInteger(before) || before < 0 ||
           !Number.isSafeInteger(likes) || likes < 0) {
         return json(res, 400, { error: 'Invalid filter' });
       }
-      return json(res, 200, list.all(actor, site, site, before, likes, before));
+      return json(res, 200, list.all(actor, site, site, before, sort, sort === 'latest' ? 0 : likes, before, sort));
     }
     if (req.method === 'POST' && path === '/__preview/add') {
       const { site, code } = await body(req);

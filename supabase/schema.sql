@@ -222,14 +222,21 @@ language sql stable security definer set search_path = '' as $$
   group by p.id, p.site, p.code, p.title order by p.id desc
 $$;
 
-create or replace function public.ride_ranked_list(p_site text, p_before_likes integer, p_before_id integer, p_limit integer)
+-- Recommendation sort selection
+create or replace function public.ride_pick_list(
+  p_site text, p_before_likes integer, p_before_id integer, p_limit integer, p_sort text
+)
 returns table (id integer, site text, code text, likes integer, votes integer, reaction text, title text)
 language sql stable security definer set search_path = '' as $$
   with page as (
-    select r.* from ride_private.recommendations r
+    select r.*,
+      case when p_sort = 'likes' then r.like_count else 0 end as sort_score
+    from ride_private.recommendations r
     where r.removed_at is null and (p_site is null or r.site = p_site)
-      and (p_before_id is null or (r.like_count, r.id) < (p_before_likes, p_before_id))
-    order by r.like_count desc, r.id desc limit least(greatest(coalesce(p_limit, 25), 1), 100)
+      and p_sort in ('likes', 'latest')
+      and (p_before_id is null or case when p_sort = 'latest' then r.id < p_before_id
+                                     else (r.like_count, r.id) < (p_before_likes, p_before_id) end)
+    order by sort_score desc, r.id desc limit least(greatest(coalesce(p_limit, 25), 1), 100)
   )
   select p.id, p.site, p.code, p.like_count,
     count(*) filter (where v.direction = 'down')::integer,
@@ -237,10 +244,20 @@ language sql stable security definer set search_path = '' as $$
       filter (where v.voter_id = auth.uid() or v.github_id = ride_private.current_github_id()))[1],
     p.title
   from page p left join ride_private.votes v on v.recommendation_id = p.id
-  group by p.id, p.site, p.code, p.title, p.like_count order by p.like_count desc, p.id desc
+  group by p.id, p.site, p.code, p.title, p.like_count, p.sort_score
+  order by p.sort_score desc, p.id desc
+$$;
+revoke all on function public.ride_pick_list(text, integer, integer, integer, text) from public, anon, authenticated;
+grant execute on function public.ride_pick_list(text, integer, integer, integer, text) to anon, authenticated;
+
+create or replace function public.ride_ranked_list(p_site text, p_before_likes integer, p_before_id integer, p_limit integer)
+returns table (id integer, site text, code text, likes integer, votes integer, reaction text, title text)
+language sql stable security definer set search_path = '' as $$
+  select * from public.ride_pick_list(p_site, p_before_likes, p_before_id, p_limit, 'likes')
 $$;
 revoke all on function public.ride_ranked_list(text, integer, integer, integer) from public, anon, authenticated;
 grant execute on function public.ride_ranked_list(text, integer, integer, integer) to anon, authenticated;
+-- End recommendation sort selection
 -- End recommendation lists
 
 drop function if exists public.ride_add(text, text);

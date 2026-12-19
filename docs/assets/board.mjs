@@ -50,8 +50,9 @@ export async function connectBoard() {
         const { error } = await client.auth.signOut({ scope: 'local' });
         if (error) throw error;
       },
-      list: (site, before) => rpc('ride_ranked_list', {
-        p_site: site, p_before_likes: before?.likes ?? null, p_before_id: before?.id ?? null, p_limit: pageSize + 1
+      list: (site, before, sort) => rpc('ride_pick_list', {
+        p_site: site, p_before_likes: before?.likes ?? null, p_before_id: before?.id ?? null,
+        p_limit: pageSize + 1, p_sort: sort
       }),
       add: (site, code, title) => rpc('ride_add', { p_site: site, p_code: code, p_title: title || null }),
       grantAdmin: (provider, username) => rpc('ride_grant_admin', { p_provider: provider, p_username: username }),
@@ -82,8 +83,8 @@ export async function connectBoard() {
     mode: 'local',
     account: getAccount(),
     setAccount(value) { localStorage.setItem(demoKey, value); },
-    list: (site, before) => request('list?' + new URLSearchParams({
-      site: site || '', before: before?.id ?? '', likes: before?.likes ?? ''
+    list: (site, before, sort) => request('list?' + new URLSearchParams({
+      site: site || '', before: before?.id ?? '', likes: before?.likes ?? '', sort
     })),
     add: (site, code) => request('add', { site, code }),
     setReaction: (id, direction, active) => request('reaction', { id, direction, active })

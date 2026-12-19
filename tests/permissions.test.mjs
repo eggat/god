@@ -218,6 +218,9 @@ test('thumbs up rank picks, cursor paging preserves ties, and switching reaction
   const ranked = async (site = null, likes = null, id = null, limit = 10) => (await database.query(
     'select id, likes, votes, reaction from public.ride_ranked_list($1, $2, $3, $4)', [site, likes, id, limit])).rows;
 
+  const picks = async (sort, site = null, likes = null, id = null, limit = 10) => (await database.query(
+    'select id, likes, votes, reaction from public.ride_pick_list($1, $2, $3, $4, $5)', [site, likes, id, limit, sort])).rows;
+
   await asRole(database, 'authenticated', first);
   assert.deepEqual(await react(1, 'up'), { status: 'voted', likes: 1, votes: 0, reaction: 'up' });
   assert.deepEqual(await react(1, 'down', false), { status: 'not_voted', likes: 1, votes: 0, reaction: 'up' });
@@ -228,6 +231,13 @@ test('thumbs up rank picks, cursor paging preserves ties, and switching reaction
   assert.deepEqual((await ranked()).map(row => [row.id, row.likes]), [[1, 2], [3, 1], [4, 0], [2, 0]]);
   assert.deepEqual((await ranked(null, 1, 3, 2)).map(row => row.id), [4, 2]);
   assert.deepEqual((await ranked('jmcomic')).map(row => row.id), [1, 3, 4]);
+  assert.deepEqual(await picks('likes'), await ranked());
+  assert.deepEqual(await picks('likes', null, 1, 3, 2), await ranked(null, 1, 3, 2));
+  const latestPage = await picks('latest', null, null, null, 2);
+  assert.deepEqual(latestPage.map(row => [row.id, row.likes]), [[4, 0], [3, 1]]);
+  const cursor = latestPage.at(-1);
+  assert.deepEqual((await picks('latest', null, cursor.likes, cursor.id, 2)).map(row => row.id), [2, 1]);
+  assert.deepEqual((await picks('latest', 'jmcomic')).map(row => row.id), [4, 3, 1]);
 
   await asRole(database, 'authenticated', first);
   assert.deepEqual(await react(1, 'down'), { status: 'voted', likes: 1, votes: 1, reaction: 'down' });
@@ -239,6 +249,7 @@ test('thumbs up rank picks, cursor paging preserves ties, and switching reaction
 
   await asRole(database, 'anon');
   assert.ok((await ranked()).every(row => row.reaction === null));
+  assert.ok((await picks('latest')).every(row => row.reaction === null));
 });
 
 test('moderation access stops after sign-out, and a relisted work starts with zero votes', async t => {

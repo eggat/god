@@ -1,5 +1,5 @@
 import { platforms, resolveCode, getArtwork, getCommunityJmTitle } from './locations.mjs?v=20261218-6';
-import { connectBoard, pageSize } from './board.mjs?v=20261218-14';
+import { connectBoard, pageSize } from './board.mjs?v=20261218-15';
 import { mountAccount } from './account.mjs?v=20261218-13';
 
 if (window.top !== window.self) {
@@ -15,6 +15,7 @@ if (window.top !== window.self) {
 const byId = id => document.getElementById(id);
 const cards = byId('cards');
 const filter = byId('filter');
+const sort = byId('sort');
 const more = byId('more');
 const addDialog = byId('add-dialog');
 const addForm = byId('add-form');
@@ -228,7 +229,7 @@ function recommendation(row) {
       Object.assign(row, { reaction: updated.reaction, likes: updated.likes, votes: updated.votes });
       updateReactions();
       notify(active ? `已送出${label}。` : `已取消${label}。`);
-      if (rankChanged) await refresh();
+      if (rankChanged && sort.value === 'likes') await refresh();
     } catch {
       notify('投票失敗，請稍後再試。');
     } finally {
@@ -262,7 +263,7 @@ async function refresh(append = false) {
   const request = ++revision;
   more.disabled = true;
   try {
-    const result = await board.list(filter.value || null, append ? pageCursor : null);
+    const result = await board.list(filter.value || null, append ? pageCursor : null, sort.value);
     if (request !== revision) return;
     const page = result.slice(0, pageSize);
     const last = page.at(-1);
@@ -277,7 +278,10 @@ async function refresh(append = false) {
     byId('count').textContent = rows.length + ' 筆';
     byId('board-status').textContent = board.mode === 'local' ? '本機測試模式' : '';
   } catch {
-    if (request === revision) byId('board-status').textContent = '推薦載入失敗，請稍後重試。';
+    if (request === revision) {
+      if (!append) more.hidden = true;
+      byId('board-status').textContent = '推薦載入失敗，請稍後重試。';
+    }
   } finally {
     if (request === revision) more.disabled = false;
   }
@@ -360,6 +364,7 @@ byId('remove-form').addEventListener('submit', async event => {
 });
 
 filter.addEventListener('change', () => refresh());
+sort.addEventListener('change', () => refresh());
 more.addEventListener('click', () => refresh(true));
 const demo = byId('demo-account');
 demo.addEventListener('change', () => { board.setAccount(demo.value); refresh(); });

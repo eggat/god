@@ -178,6 +178,10 @@ dialog::backdrop { background: #0009; }
   .list-tools select { flex: 1; }
   .lookup-card { grid-template-columns: 105px minmax(0, 1fr); }
 }
+@media (max-width: 330px) {
+  .list-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .list-tools > button { grid-column: 1 / -1; justify-self: start; }
+}
 @media (max-width: 280px) {
   .card-body { padding-inline: 8px; }
   .card-actions { grid-template-columns: 2rem repeat(2, minmax(0, 1fr)); gap: 4px; }

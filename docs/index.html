@@ -9,11 +9,11 @@
   <meta name="description" content="輸入車號查看作品標題與縮圖，與車友分享你的推薦。">
   <title lang="en">Heavenbound</title>
   <link rel="icon" href="./assets/favicon.svg?v=20261218" type="image/svg+xml">
-  <link rel="stylesheet" href="./assets/styles.css?v=20261218-6">
+  <link rel="stylesheet" href="./assets/styles.css?v=20261218-7">
   <link rel="stylesheet" href="./assets/account.css?v=20261218-3">
   <script src="./assets/theme.js?v=20261218"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
-  <script type="module" src="./assets/app.mjs?v=20261218-21"></script>
+  <script type="module" src="./assets/app.mjs?v=20261218-22"></script>
 </head>
 <body>
   <header class="site-header">
@@ -54,10 +54,15 @@
         <div class="list-tools">
           <label class="sr-only" for="filter">篩選推薦平台</label>
           <select id="filter" class="platform-select"></select>
+          <label class="sr-only" for="sort">推薦排序</label>
+          <select id="sort" class="platform-select" autocomplete="off">
+            <option value="likes" selected>最多讚</option>
+            <option value="latest">最新推薦</option>
+          </select>
           <button id="add" class="primary" type="button"><span aria-hidden="true">＋</span>新增推薦</button>
         </div>
       </div>
-      <p class="vote-rule">推薦票多的作品排在前面。累積 3 個不同帳號投不推薦即下架。</p>
+      <p class="vote-rule">累積 3 個不同帳號投不推薦即下架。</p>
       <p id="board-status" class="board-status" role="status"></p>
       <div id="cards" class="cards"></div>
       <button id="more" class="secondary more" type="button" hidden>載入更多</button>
