@@ -2,10 +2,10 @@ const usernamePattern = /^[a-z0-9_]{4,24}$/;
 const registrationPassword = /^[!-~]{8,72}$/;
 const passwordHint = '新密碼至少 8 字元，只接受英文字母、數字和半形符號';
 
-export function mountAccount(board) {
+export function mountAccount(board, onViewChange) {
   const trigger = document.getElementById('account');
-  trigger.hidden = false;
-  trigger.textContent = board.admin ? '管理員' : board.account ? '帳號' : '登入';
+  const viewBanner = document.getElementById('member-view');
+  const exitMemberView = document.getElementById('exit-member-view');
 
   const dialog = document.getElementById('account-template').content.firstElementChild.cloneNode(true);
   dialog.querySelector('.account-register-hint').textContent = passwordHint;
@@ -16,12 +16,33 @@ export function mountAccount(board) {
   const title = dialog.querySelector('h2');
   const oauth = dialog.querySelector('.account-providers');
   const member = dialog.querySelector('.account-member');
+  const enterMemberView = dialog.querySelector('.account-preview');
   const grant = dialog.querySelector('.account-grant');
   const roster = dialog.querySelector('.account-roster');
   const rosterList = roster.querySelector('ul');
   const rosterStatus = roster.querySelector('[role="status"]');
   let registering = false;
+  let memberView = false;
   let rosterRevision = 0;
+  const isAdminView = () => board.admin && !memberView;
+
+  function updateAccountLabel() {
+    trigger.textContent = isAdminView() ? '管理員' : board.account ? '帳號' : '登入';
+  }
+
+  function setMemberView(enabled) {
+    memberView = enabled;
+    if (enabled) {
+      rosterRevision += 1;
+      rosterList.replaceChildren();
+    }
+    updateAccountLabel();
+    viewBanner.hidden = !enabled;
+    onViewChange(enabled);
+  }
+
+  updateAccountLabel();
+  trigger.hidden = false;
 
   function mode(signUp) {
     registering = signUp;
@@ -39,14 +60,15 @@ export function mountAccount(board) {
     mode(false);
     member.hidden = !board.account;
     form.hidden = oauth.hidden = Boolean(board.account);
-    grant.hidden = roster.hidden = !board.admin;
+    const adminView = isAdminView();
+    grant.hidden = roster.hidden = enterMemberView.hidden = !adminView;
     grant.reset();
     if (board.account) {
-      title.textContent = board.admin ? '管理員帳號' : '我的帳號';
+      title.textContent = adminView ? '管理員帳號' : '我的帳號';
       member.querySelector('p').textContent = board.account;
     }
     dialog.showModal();
-    if (board.admin) refreshRoster();
+    if (adminView) refreshRoster();
   });
 
   dialog.querySelector('.icon-button').addEventListener('click', () => dialog.close());
@@ -102,6 +124,7 @@ export function mountAccount(board) {
   }
 
   async function refreshRoster() {
+    if (!isAdminView()) return;
     const revision = ++rosterRevision;
     rosterStatus.textContent = '正在載入管理員名單…';
     const admins = await board.listAdmins().catch(() => null);
@@ -130,6 +153,15 @@ export function mountAccount(board) {
   });
 
   if (board.admin) {
+    enterMemberView.addEventListener('click', () => {
+      dialog.close();
+      setMemberView(true);
+      exitMemberView.focus();
+    });
+    exitMemberView.addEventListener('click', () => {
+      setMemberView(false);
+      trigger.focus();
+    });
     grant.addEventListener('submit', event => {
       event.preventDefault();
       const provider = grant.elements.provider.value;

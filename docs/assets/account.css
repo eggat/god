@@ -1,3 +1,13 @@
+.member-view {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px var(--gutter);
+  border-bottom: 1px solid var(--edge);
+  font-size: .875rem;
+}
 .account-dialog { width: min(28rem, calc(100% - 24px)); }
 .account-dialog .account-form,
 .account-dialog .account-grant,

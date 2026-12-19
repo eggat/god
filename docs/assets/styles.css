@@ -136,7 +136,7 @@ input::placeholder { color: var(--muted); }
   gap: 6px;
   margin-block-start: auto;
 }
-.card-actions-admin { grid-template-columns: 2.5rem repeat(2, minmax(0, 1fr)) 3.75rem; }
+.cards-admin .card-actions { grid-template-columns: 2.5rem repeat(2, minmax(0, 1fr)) 3.75rem; }
 .card-actions > * {
   display: grid;
   align-items: center;
@@ -148,6 +148,7 @@ input::placeholder { color: var(--muted); }
 }
 .card-actions a { font-weight: 600; }
 .card-actions button { padding: 4px; }
+.cards:not(.cards-admin) .card-remove { display: none; }
 .card-reaction {
   grid-template-columns: max-content max-content;
   place-content: center;
@@ -194,7 +195,7 @@ dialog::backdrop { background: #0009; }
 @media (max-width: 280px) {
   .card-body { padding-inline: 8px; }
   .card-actions { grid-template-columns: 2rem repeat(2, minmax(0, 1fr)); gap: 3px; }
-  .card-actions-admin { grid-template-columns: 1.75rem repeat(2, minmax(0, 1fr)) 3.25rem; }
+  .cards-admin .card-actions { grid-template-columns: 1.75rem repeat(2, minmax(0, 1fr)) 3.25rem; }
   .card-actions > * { font-size: .6875rem; }
   .card-actions button { padding-inline: 2px; }
   .card-actions .card-reaction { padding-inline: 0; column-gap: 1px; }

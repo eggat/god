@@ -9,11 +9,11 @@
   <meta name="description" content="輸入車號查看作品標題與縮圖，與車友分享你的推薦。">
   <title lang="en">Heavenbound</title>
   <link rel="icon" href="./assets/favicon.svg?v=20261218" type="image/svg+xml">
-  <link rel="stylesheet" href="./assets/styles.css?v=20261218-11">
-  <link rel="stylesheet" href="./assets/account.css?v=20261218-3">
+  <link rel="stylesheet" href="./assets/styles.css?v=20261218-12">
+  <link rel="stylesheet" href="./assets/account.css?v=20261218-4">
   <script src="./assets/theme.js?v=20261218"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
-  <script type="module" src="./assets/app.mjs?v=20261218-22"></script>
+  <script type="module" src="./assets/app.mjs?v=20261218-23"></script>
 </head>
 <body>
   <header class="site-header">
@@ -28,6 +28,10 @@
       <button id="theme" class="icon-button" type="button" aria-label="切換為淺色模式" title="切換為淺色模式"><span aria-hidden="true">☀</span></button>
     </div>
   </header>
+  <div id="member-view" class="member-view" hidden>
+    <span>一般用戶視角</span>
+    <button id="exit-member-view" type="button" class="secondary">切回管理員視角</button>
+  </div>
   <main>
     <section class="search-section" aria-labelledby="lookup-title">
       <h1 id="lookup-title">車號查詢</h1>
@@ -111,6 +115,7 @@
       </div>
       <div class="account-member" hidden>
         <p></p>
+        <button type="button" class="secondary account-preview" hidden>切換為一般用戶視角</button>
         <button type="button" class="secondary account-signout">登出</button>
       </div>
       <form class="account-form" method="post">

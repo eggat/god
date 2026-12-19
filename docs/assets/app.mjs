@@ -1,6 +1,6 @@
 import { platforms, resolveCode, getArtwork, getCommunityJmTitle } from './locations.mjs?v=20261218-6';
 import { connectBoard, pageSize } from './board.mjs?v=20261218-15';
-import { mountAccount } from './account.mjs?v=20261218-13';
+import { mountAccount } from './account.mjs?v=20261218-14';
 
 if (window.top !== window.self) {
   const open = document.createElement('a');
@@ -22,6 +22,7 @@ const addForm = byId('add-form');
 const removeDialog = byId('remove-dialog');
 const workTitleDialog = byId('work-title-dialog');
 let board;
+let previewingMember = false;
 let rows = [];
 let pageCursor = null;
 let revision = 0;
@@ -183,7 +184,7 @@ function recommendation(row) {
   const result = { ...row, url: platforms[row.site].url(row.code) };
   const card = artworkCard(result, 'card', row.title);
   observer.observe(card.cover);
-  const actions = element('div', board.admin ? 'card-actions card-actions-admin' : 'card-actions');
+  const actions = element('div', 'card-actions');
   const reactions = [
     { direction: 'up', emoji: '👍', label: '推薦', total: 'likes' },
     { direction: 'down', emoji: '👎', label: '不推薦', total: 'votes' }
@@ -240,8 +241,9 @@ function recommendation(row) {
   updateReactions();
   actions.append(link(result.url, '開啟'), ...reactions.map(reaction => reaction.button));
   if (board.admin) {
-    const remove = element('button', 'secondary', '直接下架');
+    const remove = element('button', 'secondary card-remove', '直接下架');
     remove.addEventListener('click', () => {
+      if (previewingMember) return;
       removeId = row.id;
       byId('remove-description').textContent = card.title.textContent + ' · #' + row.code;
       byId('remove-status').textContent = '';
@@ -349,6 +351,7 @@ byId('close-work-title').addEventListener('click', () => workTitleDialog.close()
 byId('cancel-remove').addEventListener('click', () => removeDialog.close());
 byId('remove-form').addEventListener('submit', async event => {
   event.preventDefault();
+  if (!board?.admin || previewingMember) return;
   const button = byId('confirm-remove');
   button.disabled = true;
   try {
@@ -372,6 +375,7 @@ demo.addEventListener('change', () => { board.setAccount(demo.value); refresh();
 byId('board-status').textContent = '正在載入推薦…';
 try {
   board = await connectBoard();
+  cards.classList.toggle('cards-admin', Boolean(board.admin));
   if (board.mode === 'off') {
     byId('board-status').textContent = '推薦服務尚未連線。';
   } else {
@@ -379,7 +383,10 @@ try {
       demo.hidden = false;
       demo.value = board.account;
     } else {
-      mountAccount(board);
+      mountAccount(board, enabled => {
+        previewingMember = enabled;
+        cards.classList.toggle('cards-admin', board.admin && !enabled);
+      });
       if (new URLSearchParams(location.search).has('error')) {
         notify('登入未完成，請再試一次。');
         history.replaceState(null, '', location.pathname);
