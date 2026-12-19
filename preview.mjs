@@ -93,10 +93,14 @@ async function body(req) {
 const files = new Map([
   ['/', ['index.html', 'text/html']],
   ['/index.html', ['index.html', 'text/html']],
+  ['/site.webmanifest', ['site.webmanifest', 'application/manifest+json']],
   ['/assets/styles.css', ['assets/styles.css', 'text/css']],
   ['/assets/account.css', ['assets/account.css', 'text/css']],
   ['/assets/favicon.svg', ['assets/favicon.svg', 'image/svg+xml']],
   ['/assets/favicon-dark.svg', ['assets/favicon-dark.svg', 'image/svg+xml']],
+  ...['apple-touch-icon.png', 'home-icon-192.png', 'home-icon-512.png', 'home-icon-maskable-512.png'].map(file =>
+    ['/assets/' + file, ['assets/' + file, 'image/png']]
+  ),
   ['/assets/heavenbound-regular.woff2', ['assets/heavenbound-regular.woff2', 'font/woff2']],
   ['/assets/heavenbound-italic.woff2', ['assets/heavenbound-italic.woff2', 'font/woff2']],
   ...['theme.js', 'app.mjs', 'board.mjs', 'locations.mjs', 'config.mjs', 'account.mjs', 'admin-history.mjs', 'auth-client.mjs'].map(path =>
