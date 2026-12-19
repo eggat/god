@@ -149,8 +149,8 @@ input::placeholder { color: var(--muted); }
 .card-actions a { font-weight: 600; }
 .card-actions button { padding: 4px; }
 .card-reaction {
-  grid-template-columns: max-content 3.6ch;
-  justify-content: center;
+  grid-template-columns: max-content max-content;
+  place-content: center;
   column-gap: 3px;
 }
 .card-reaction-icon { font-size: 1.0625rem; line-height: 1; filter: grayscale(1); }
@@ -158,7 +158,7 @@ input::placeholder { color: var(--muted); }
 .card-reaction[aria-pressed="true"] .card-reaction-icon {
   filter: grayscale(1) contrast(.4) sepia(1) saturate(8) hue-rotate(308deg) brightness(var(--reaction-icon-brightness));
 }
-.card-reaction-count { text-align: start; font-variant-numeric: tabular-nums; }
+.card-reaction-count { font-variant-numeric: tabular-nums; }
 .lookup-card a { font-weight: 600; font-size: .85rem; }
 .lookup-card {
   display: grid;
