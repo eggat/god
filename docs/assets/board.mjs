@@ -6,6 +6,16 @@ const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 const pageSize = 24;
 const accountDomain = '@accounts.night-ride.invalid';
 
+function watchWhenVisible(onChange) {
+  const refreshVisible = () => {
+    if (!document.hidden) onChange();
+  };
+  document.addEventListener('visibilitychange', refreshVisible);
+  window.addEventListener('online', refreshVisible);
+  window.addEventListener('pageshow', refreshVisible);
+  setInterval(refreshVisible, 15000);
+}
+
 export async function connectBoard() {
   if (!local && supabaseUrl && supabasePublishableKey) {
     const createClient = globalThis.supabase?.createClient;
@@ -51,10 +61,20 @@ export async function connectBoard() {
         const { error } = await client.auth.signOut({ scope: 'local' });
         if (error) throw error;
       },
-      list: (site, before, sort) => rpc('ride_pick_list', {
+      list: (site, before, sort, limit = pageSize + 1) => rpc('ride_pick_list', {
         p_site: site, p_before_likes: before?.likes ?? null, p_before_id: before?.id ?? null,
-        p_limit: pageSize + 1, p_sort: sort
+        p_limit: limit, p_sort: sort
       }),
+      watchPicks(onChange) {
+        watchWhenVisible(onChange);
+        try {
+          client.channel('ride-board-updates')
+            .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'ride_board_revision' }, onChange)
+            .subscribe(status => {
+              if (status === 'SUBSCRIBED') onChange();
+            });
+        } catch { /* The visible-page refresh also covers unavailable Realtime connections. */ }
+      },
       add: (site, code, title) => rpc('ride_add', { p_site: site, p_code: code, p_title: title || null }),
       grantAdmin: (provider, username) => rpc('ride_grant_admin', { p_provider: provider, p_username: username }),
       listAdmins: () => rpc('ride_list_admins'),
@@ -62,13 +82,7 @@ export async function connectBoard() {
         ? { p_member_view: true, p_initialize_only: true } : {}),
       saveMemberView: enabled => rpc('ride_admin_view', { p_member_view: enabled }),
       async watchMemberView(onChange) {
-        const refreshVisible = () => {
-          if (!document.hidden) onChange();
-        };
-        document.addEventListener('visibilitychange', refreshVisible);
-        window.addEventListener('online', refreshVisible);
-        window.addEventListener('pageshow', refreshVisible);
-        setInterval(refreshVisible, 15000);
+        watchWhenVisible(onChange);
         try {
           await client.realtime.setAuth();
           client.channel(`ride-admin-view:${user.id}`, { config: { private: true } })
@@ -104,8 +118,8 @@ export async function connectBoard() {
     mode: 'local',
     account: getAccount(),
     setAccount(value) { localStorage.setItem(demoKey, value); },
-    list: (site, before, sort) => request('list?' + new URLSearchParams({
-      site: site || '', before: before?.id ?? '', likes: before?.likes ?? '', sort
+    list: (site, before, sort, limit = pageSize + 1) => request('list?' + new URLSearchParams({
+      site: site || '', before: before?.id ?? '', likes: before?.likes ?? '', sort, limit
     })),
     add: (site, code) => request('add', { site, code }),
     setReaction: (id, direction, active) => request('reaction', { id, direction, active })

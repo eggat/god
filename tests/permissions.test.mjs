@@ -292,6 +292,46 @@ test('a member can cancel their own vote and three current votes still remove a 
   await assert.rejects(setVote(false), /Sign-in required/);
 });
 
+test('recommendation changes advance a read-only public revision without publishing vote records', async t => {
+  const database = await setup(t);
+  const admin = await account(database, { admin: true });
+  const voter = await account(database);
+  const revision = () => scalar(database, 'select revision::integer from public.ride_board_revision');
+  const react = (direction, active = true) => scalar(database, 'select public.ride_set_reaction(1, $1, $2)', [direction, active]);
+
+  await asRole(database, 'anon');
+  const initial = await revision();
+  await assert.rejects(database.query('update public.ride_board_revision set revision = 1000'), /permission denied/);
+  await assert.rejects(database.query('select * from ride_private.votes'), /permission denied/);
+
+  await asRole(database, 'authenticated', admin);
+  assert.equal(await scalar(database, "select public.ride_add('wnacg','123','Example')"), 'added');
+  const added = await revision();
+  assert.ok(added > initial);
+  assert.equal(await scalar(database, "select public.ride_add('wnacg','123','Duplicate')"), 'duplicate');
+  assert.equal(await revision(), added);
+  await assert.rejects(database.query('delete from public.ride_board_revision'), /permission denied/);
+
+  await asRole(database, 'authenticated', voter);
+  assert.equal((await react('up')).status, 'voted');
+  const liked = await revision();
+  assert.ok(liked > added);
+  assert.equal((await react('up')).status, 'duplicate');
+  assert.equal(await revision(), liked);
+  assert.equal((await react('down')).status, 'voted');
+  const disliked = await revision();
+  assert.ok(disliked > liked);
+  assert.equal((await react('down', false)).status, 'unvoted');
+  const unvoted = await revision();
+  assert.ok(unvoted > disliked);
+
+  await asRole(database, 'authenticated', admin);
+  assert.equal(await scalar(database, 'select public.ride_remove(1)'), 'removed');
+  await asRole(database, 'anon');
+  assert.ok(await revision() > unvoted);
+  assert.equal(await scalar(database, 'select count(*)::integer from public.ride_list(null,null,10)'), 0);
+});
+
 test('thumbs up rank picks, cursor paging preserves ties, and switching reactions keeps one vote', async t => {
   const database = await setup(t);
   const first = await account(database);

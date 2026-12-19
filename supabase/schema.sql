@@ -438,6 +438,52 @@ begin
 end
 $$;
 
+-- Recommendation realtime
+create table if not exists public.ride_board_revision (
+  singleton boolean primary key default true check (singleton),
+  revision bigint not null default 0
+);
+insert into public.ride_board_revision (singleton) values (true) on conflict do nothing;
+alter table public.ride_board_revision enable row level security;
+revoke all on public.ride_board_revision from public, anon, authenticated;
+grant select on public.ride_board_revision to anon, authenticated;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = 'public' and tablename = 'ride_board_revision' and policyname = 'ride_board_revision_read'
+  ) then
+    create policy ride_board_revision_read on public.ride_board_revision
+      for select to anon, authenticated using (true);
+  end if;
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') and not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'ride_board_revision'
+  ) then
+    alter publication supabase_realtime add table public.ride_board_revision;
+  end if;
+end
+$$;
+
+create or replace function ride_private.advance_board_revision()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  update public.ride_board_revision set revision = revision + 1 where singleton;
+  return null;
+end
+$$;
+revoke all on function ride_private.advance_board_revision() from public, anon, authenticated;
+
+create or replace trigger ride_recommendation_changed
+  after insert or update of removed_at or delete on ride_private.recommendations
+  for each row execute function ride_private.advance_board_revision();
+
+create or replace trigger ride_reaction_changed
+  after insert or update of direction or delete on ride_private.votes
+  for each row execute function ride_private.advance_board_revision();
+-- End recommendation realtime
+
 create or replace function public.ride_reserve_registration()
 returns boolean language plpgsql security definer set search_path = '' as $$
 begin

@@ -1,5 +1,5 @@
 import { platforms, resolveCode, getArtwork, getCommunityJmTitle } from './locations.mjs?v=20261218-6';
-import { connectBoard, pageSize } from './board.mjs?v=20261218-18';
+import { connectBoard, pageSize } from './board.mjs?v=20261218-19';
 import { mountAccount } from './account.mjs?v=20261218-18';
 
 if (window.top !== window.self) {
@@ -23,8 +23,11 @@ const removeDialog = byId('remove-dialog');
 const workTitleDialog = byId('work-title-dialog');
 let board;
 let previewingMember = false;
-let rows = [];
-let pageCursor = null;
+const recommendationCards = new Map();
+let visibleLimit = pageSize;
+let loadingRecommendations = false;
+let refreshPending = false;
+let refreshTimer;
 let revision = 0;
 let lookupRevision = 0;
 let removeId;
@@ -226,16 +229,21 @@ function recommendation(row) {
         await refresh();
         return;
       }
-      const rankChanged = updated.likes !== row.likes;
-      Object.assign(row, { reaction: updated.reaction, likes: updated.likes, votes: updated.votes });
-      updateReactions();
+      updateVoteCounts(updated);
       notify(active ? `已送出${label}。` : `已取消${label}。`);
-      if (rankChanged && sort.value === 'likes') await refresh();
+      await refresh();
     } catch {
       notify('投票失敗，請稍後再試。');
     } finally {
       for (const { button } of reactions) button.disabled = false;
     }
+  }
+
+  function updateVoteCounts(next) {
+    const { reaction, likes, votes } = next;
+    if (reaction === row.reaction && likes === row.likes && votes === row.votes) return;
+    Object.assign(row, { reaction, likes, votes });
+    updateReactions();
   }
 
   updateReactions();
@@ -252,41 +260,98 @@ function recommendation(row) {
     actions.append(remove);
   }
   card.body.append(actions);
-  return card.container;
+  return { container: card.container, cover: card.cover, update: updateVoteCounts };
 }
 
-function clearCards() {
-  for (const cover of cards.querySelectorAll('.cover')) observer.unobserve(cover);
-  cards.replaceChildren();
+function renderRecommendations(rows) {
+  const focused = cards.contains(document.activeElement) ? document.activeElement : null;
+  for (const [id, card] of recommendationCards) {
+    if (rows.has(id)) continue;
+    observer.unobserve(card.cover);
+    card.container.remove();
+    recommendationCards.delete(id);
+  }
+
+  const empty = cards.querySelector('.empty');
+  if (!rows.size) {
+    if (!empty) cards.append(element('p', 'empty', '目前沒有推薦。'));
+    return;
+  }
+  empty?.remove();
+  let position = cards.firstElementChild;
+  for (const row of rows.values()) {
+    let card = recommendationCards.get(row.id);
+    if (card) {
+      card.update(row);
+    } else {
+      card = recommendation(row);
+      recommendationCards.set(row.id, card);
+    }
+    if (card.container !== position) cards.insertBefore(card.container, position);
+    position = card.container.nextElementSibling;
+  }
+  if (focused?.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
 }
 
-async function refresh(append = false) {
+function scheduleBoardRefresh() {
+  refreshPending = true;
+  if (loadingRecommendations || refreshTimer !== undefined) return;
+  refreshTimer = setTimeout(() => {
+    void refresh(visibleLimit, true);
+  }, 150);
+}
+
+async function refresh(limit = visibleLimit, background = false) {
   if (!board?.list) return;
   const request = ++revision;
-  more.disabled = true;
+  loadingRecommendations = true;
+  refreshPending = false;
+  clearTimeout(refreshTimer);
+  refreshTimer = undefined;
+  if (!background) more.disabled = true;
+  const site = filter.value || null;
+  const order = sort.value;
   try {
-    const result = await board.list(filter.value || null, append ? pageCursor : null, sort.value);
-    if (request !== revision) return;
-    const page = result.slice(0, pageSize);
-    const last = page.at(-1);
-    pageCursor = last ? { id: last.id, likes: last.likes } : null;
-    const loadedIds = new Set(append ? rows.map(row => row.id) : []);
-    const next = page.filter(row => !loadedIds.has(row.id));
-    if (!append) clearCards();
-    rows = append ? [...rows, ...next] : next;
-    cards.append(...next.map(recommendation));
-    if (!rows.length) cards.append(element('p', 'empty', '目前沒有推薦。'));
-    more.hidden = result.length <= pageSize;
-    byId('count').textContent = rows.length + ' 筆';
+    const next = new Map();
+    let cursor = null;
+    let remaining = limit;
+    let hasMore;
+    do {
+      const size = Math.min(remaining, 99);
+      const result = await board.list(site, cursor, order, size + 1);
+      if (request !== revision) return;
+      const page = result.slice(0, size);
+      for (const row of page) next.set(row.id, row);
+      const last = page.at(-1);
+      cursor = last ? { id: last.id, likes: last.likes } : null;
+      hasMore = result.length > size;
+      remaining -= size;
+    } while (hasMore && remaining > 0);
+
+    renderRecommendations(next);
+    visibleLimit = limit;
+    more.hidden = !hasMore;
+    const label = next.size + ' 筆';
+    const count = byId('count');
+    if (count.textContent !== label) count.textContent = label;
     byId('board-status').textContent = board.mode === 'local' ? '本機測試模式' : '';
   } catch {
-    if (request === revision) {
-      if (!append) more.hidden = true;
+    if (request === revision && !background) {
       byId('board-status').textContent = '推薦載入失敗，請稍後重試。';
     }
   } finally {
-    if (request === revision) more.disabled = false;
+    if (request === revision) {
+      loadingRecommendations = false;
+      more.disabled = false;
+      if (refreshPending) scheduleBoardRefresh();
+    }
   }
+}
+
+function resetRecommendations() {
+  visibleLimit = pageSize;
+  more.hidden = true;
+  return refresh();
 }
 
 byId('add').addEventListener('click', () => {
@@ -339,7 +404,7 @@ addForm.addEventListener('submit', async event => {
     addDialog.close();
     filter.value = '';
     notify('已加入推薦。');
-    await refresh();
+    await resetRecommendations();
   } catch {
     status.textContent = '新增失敗，請稍後再試。';
   } finally {
@@ -366,11 +431,11 @@ byId('remove-form').addEventListener('submit', async event => {
   }
 });
 
-filter.addEventListener('change', () => refresh());
-sort.addEventListener('change', () => refresh());
-more.addEventListener('click', () => refresh(true));
+filter.addEventListener('change', resetRecommendations);
+sort.addEventListener('change', resetRecommendations);
+more.addEventListener('click', () => refresh(visibleLimit + pageSize));
 const demo = byId('demo-account');
-demo.addEventListener('change', () => { board.setAccount(demo.value); refresh(); });
+demo.addEventListener('change', () => { board.setAccount(demo.value); resetRecommendations(); });
 
 byId('board-status').textContent = '正在載入推薦…';
 try {
@@ -394,6 +459,7 @@ try {
       }
     }
     await refresh();
+    board.watchPicks?.(scheduleBoardRefresh);
   }
 } catch {
   byId('board-status').textContent = '推薦服務目前無法連線。';
