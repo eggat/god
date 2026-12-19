@@ -96,6 +96,8 @@ const files = new Map([
   ['/assets/styles.css', ['assets/styles.css', 'text/css']],
   ['/assets/account.css', ['assets/account.css', 'text/css']],
   ['/assets/favicon.svg', ['assets/favicon.svg', 'image/svg+xml']],
+  ['/assets/heavenbound-regular.woff2', ['assets/heavenbound-regular.woff2', 'font/woff2']],
+  ['/assets/heavenbound-italic.woff2', ['assets/heavenbound-italic.woff2', 'font/woff2']],
   ...['theme.js', 'app.mjs', 'board.mjs', 'locations.mjs', 'config.mjs', 'account.mjs', 'admin-history.mjs', 'auth-client.mjs'].map(path =>
     ['/assets/' + path, ['assets/' + path, 'text/javascript']]
   )

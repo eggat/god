@@ -1,3 +1,19 @@
+@font-face {
+  font-family: "Heavenbound Serif";
+  src: url("./heavenbound-regular.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Heavenbound Serif";
+  src: url("./heavenbound-italic.woff2") format("woff2");
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+}
+
 :root {
   color-scheme: dark;
   --bg: #0a0a0a;
@@ -38,8 +54,9 @@ button:disabled { opacity: .65; cursor: default; }
 .sr-only { height: 1px; width: 1px; position: absolute; overflow: hidden; clip-path: inset(50%); }
 
 .site-header {
-  min-height: 60px;
+  min-height: 64px;
   padding: 8px var(--gutter);
+  flex-wrap: wrap;
   border-bottom: 1px solid var(--edge);
 }
 .site-header, .section-header, .dialog-header {
@@ -48,13 +65,32 @@ button:disabled { opacity: .65; cursor: default; }
   justify-content: space-between;
   gap: 12px;
 }
-.header-actions, .brand, .list-tools, .section-title, .remove-actions {
+.header-actions, .list-tools, .section-title, .remove-actions {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-.brand { font-weight: 750; text-decoration: none; }
-.brand-mark { color: var(--muted); font-size: 1.2em; }
+.header-actions { margin-inline-start: auto; }
+.brand {
+  position: relative;
+  display: inline-block;
+  padding: .05em .08em .12em 0;
+  font: 400 clamp(1.875rem, 4.3vw, 2.75rem)/1 "Heavenbound Serif", Georgia, serif;
+  letter-spacing: -.035em;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.brand-ending { font-style: italic; }
+.brand::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: .04em;
+  inset-block-end: 0;
+  inline-size: .82em;
+  block-size: 1px;
+  background: currentColor;
+  opacity: .6;
+}
 main { padding: 0 var(--gutter) 24px; }
 .search-section { padding: 22px 0; border-bottom: 1px solid var(--edge); }
 .community { padding-top: 20px; }
@@ -193,6 +229,7 @@ dialog::backdrop { background: #0009; }
   .list-tools > button { grid-column: 1 / -1; justify-self: start; }
 }
 @media (max-width: 280px) {
+  .brand { font-size: 1.625rem; }
   .card-body { padding-inline: 8px; }
   .card-actions { grid-template-columns: 2rem repeat(2, minmax(0, 1fr)); gap: 3px; }
   .cards-admin .card-actions { grid-template-columns: 1.75rem repeat(2, minmax(0, 1fr)) 3.25rem; }
