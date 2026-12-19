@@ -238,6 +238,30 @@ revoke all on function public.ride_admin_view(boolean, boolean) from public, ano
 grant execute on function public.ride_admin_view(boolean, boolean) to authenticated;
 -- End administrator view preference
 
+-- Administrator view realtime
+drop policy if exists ride_admin_view_receive on realtime.messages;
+create policy ride_admin_view_receive on realtime.messages
+  for select to authenticated using (
+    extension = 'broadcast'
+    and topic = (select realtime.topic())
+    and topic = 'ride-admin-view:' || (select auth.uid())::text
+    and (select public.ride_is_admin())
+  );
+
+create or replace function ride_private.broadcast_admin_view()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  perform realtime.send('{}'::jsonb, 'changed', 'ride-admin-view:' || new.user_id::text, true);
+  return null;
+end
+$$;
+revoke all on function ride_private.broadcast_admin_view() from public, anon, authenticated;
+
+create or replace trigger ride_admin_view_changed
+  after insert or update of member_view on ride_private.admin_view_preferences
+  for each row execute function ride_private.broadcast_admin_view();
+-- End administrator view realtime
+
 drop function if exists public.ride_list(text, integer, integer);
 -- Recommendation lists
 create or replace function public.ride_list(p_site text, p_before integer, p_limit integer)

@@ -61,6 +61,23 @@ export async function connectBoard() {
       loadMemberView: cached => rpc('ride_admin_view', cached
         ? { p_member_view: true, p_initialize_only: true } : {}),
       saveMemberView: enabled => rpc('ride_admin_view', { p_member_view: enabled }),
+      async watchMemberView(onChange) {
+        const refreshVisible = () => {
+          if (!document.hidden) onChange();
+        };
+        document.addEventListener('visibilitychange', refreshVisible);
+        window.addEventListener('online', refreshVisible);
+        window.addEventListener('pageshow', refreshVisible);
+        setInterval(refreshVisible, 15000);
+        try {
+          await client.realtime.setAuth();
+          client.channel(`ride-admin-view:${user.id}`, { config: { private: true } })
+            .on('broadcast', { event: 'changed' }, onChange)
+            .subscribe(status => {
+              if (status === 'SUBSCRIBED') onChange();
+            });
+        } catch { /* The periodic refresh also covers unavailable Realtime connections. */ }
+      },
       revokeAdmin: userId => rpc('ride_revoke_admin', { p_user_id: userId }),
       remove: id => rpc('ride_remove', { p_id: id }),
       setReaction: (id, direction, active) => rpc('ride_set_reaction', { p_id: id, p_direction: direction, p_active: active })

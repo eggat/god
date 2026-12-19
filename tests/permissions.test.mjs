@@ -14,6 +14,7 @@ async function setup(t, legacyAdmin) {
     create role authenticated;
     create role service_role;
     create schema auth;
+    grant usage on schema auth to authenticated;
     create table auth.users (
       id uuid primary key, email_confirmed_at timestamptz, is_anonymous boolean, banned_until timestamptz, email text
     );
@@ -22,6 +23,15 @@ async function setup(t, legacyAdmin) {
     create function auth.jwt() returns jsonb language sql stable as
       'select coalesce(nullif(current_setting(''request.jwt.claims'', true), '''')::jsonb, ''{}'')';
     create function auth.uid() returns uuid language sql stable as 'select (auth.jwt()->>''sub'')::uuid';
+    create schema realtime;
+    grant usage on schema realtime to authenticated;
+    create table realtime.messages (payload jsonb, event text, topic text, private boolean, extension text);
+    alter table realtime.messages enable row level security;
+    grant select on realtime.messages to authenticated;
+    create function realtime.topic() returns text language sql stable as
+      'select current_setting(''realtime.topic'', true)';
+    create function realtime.send(jsonb, text, text, boolean) returns void language sql as
+      'insert into realtime.messages values ($1, $2, $3, $4, ''broadcast'')';
   `);
   if (legacyAdmin) {
     await database.exec(`
@@ -214,6 +224,36 @@ test('administrator view syncs between sessions and a legacy preference cannot u
   await asRole(database, 'authenticated', anotherSession);
   await assert.rejects(read(), /Administrator required/);
   await assert.rejects(save(false), /Administrator required/);
+});
+
+test('view changes broadcast only an invalidation to the owning administrator', async t => {
+  const database = await setup(t);
+  const first = await account(database, { admin: true });
+  const second = await account(database, { admin: true });
+  const member = await account(database);
+  const topic = 'ride-admin-view:' + first.sub;
+  const joinTopic = () => scalar(database, "select set_config('realtime.topic', $1, false)", [topic]);
+  const messages = async () => (await database.query('select * from realtime.messages')).rows;
+
+  await asRole(database, 'authenticated', first);
+  await joinTopic();
+  await scalar(database, 'select public.ride_admin_view(true)');
+  await scalar(database, 'select public.ride_admin_view(true)');
+  await scalar(database, 'select public.ride_admin_view(false)');
+  const notification = { payload: {}, event: 'changed', topic, private: true, extension: 'broadcast' };
+  assert.deepEqual(await messages(), [notification, notification]);
+
+  for (const actor of [second, member]) {
+    await asRole(database, 'authenticated', actor);
+    await joinTopic();
+    assert.deepEqual(await messages(), []);
+  }
+
+  await asRole(database, 'authenticated', second);
+  await scalar(database, 'select public.ride_revoke_admin($1)', [first.sub]);
+  await asRole(database, 'authenticated', first);
+  await joinTopic();
+  assert.deepEqual(await messages(), []);
 });
 
 test('a member can cancel their own vote and three current votes still remove a pick', async t => {

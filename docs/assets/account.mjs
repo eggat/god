@@ -26,6 +26,9 @@ export async function mountAccount(board, onViewChange) {
   let registering = false;
   let memberView = false;
   let rosterRevision = 0;
+  let viewRevision = 0;
+  let savingView = false;
+  let refreshAfterSave = false;
   const isAdminView = () => board.admin && !memberView;
 
   function cacheMemberView(enabled) {
@@ -47,28 +50,55 @@ export async function mountAccount(board, onViewChange) {
     onViewChange(memberView);
   }
 
-  async function setMemberView(enabled, button) {
-    button.disabled = true;
-    status.textContent = '';
+  function applyMemberView(enabled, focusRequested = false) {
     showViewStatus('');
-    try {
-      await board.saveMemberView(enabled);
-    } catch {
-      const message = '無法儲存視角，請稍後再試。';
-      if (enabled) status.textContent = message;
-      else showViewStatus(message);
-      return false;
-    } finally {
-      button.disabled = false;
-    }
+    cacheMemberView(enabled);
+    if (memberView === enabled) return;
     memberView = enabled;
     if (enabled) {
       rosterRevision += 1;
       rosterList.replaceChildren();
     }
-    cacheMemberView(enabled);
+    const restoreFocus = focusRequested || dialog.open || document.activeElement === exitMemberView;
+    if (dialog.open) dialog.close();
     updateAccountView();
-    return true;
+    if (restoreFocus) (enabled ? exitMemberView : trigger).focus();
+  }
+
+  async function syncMemberView() {
+    if (savingView) {
+      refreshAfterSave = true;
+      return;
+    }
+    const revision = ++viewRevision;
+    try {
+      const enabled = (await board.loadMemberView(false)) === true;
+      if (revision === viewRevision) applyMemberView(enabled);
+    } catch { /* Retry on reconnect or the next refresh. */ }
+  }
+
+  async function setMemberView(enabled, button) {
+    savingView = true;
+    viewRevision += 1;
+    const focusRequested = document.activeElement === button;
+    button.disabled = true;
+    status.textContent = '';
+    showViewStatus('');
+    try {
+      const saved = await board.saveMemberView(enabled);
+      applyMemberView(saved === true, focusRequested);
+    } catch {
+      const message = '無法儲存視角，請稍後再試。';
+      if (enabled) status.textContent = message;
+      else showViewStatus(message);
+    } finally {
+      button.disabled = false;
+      savingView = false;
+      if (refreshAfterSave) {
+        refreshAfterSave = false;
+        void syncMemberView();
+      }
+    }
   }
 
   if (board.admin) {
@@ -197,15 +227,9 @@ export async function mountAccount(board, onViewChange) {
   });
 
   if (board.admin) {
-    enterMemberView.addEventListener('click', async () => {
-      if (await setMemberView(true, enterMemberView)) {
-        dialog.close();
-        exitMemberView.focus();
-      }
-    });
-    exitMemberView.addEventListener('click', async () => {
-      if (await setMemberView(false, exitMemberView)) trigger.focus();
-    });
+    enterMemberView.addEventListener('click', () => setMemberView(true, enterMemberView));
+    exitMemberView.addEventListener('click', () => setMemberView(false, exitMemberView));
+    void board.watchMemberView(syncMemberView);
     grant.addEventListener('submit', event => {
       event.preventDefault();
       const provider = grant.elements.provider.value;
