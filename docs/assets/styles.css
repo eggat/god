@@ -8,9 +8,10 @@
   --muted: #b3b3b3;
   --accent: #f5f5f5;
   --accent-text: #111;
-  --reaction-bg: #411b21;
-  --reaction-text: #ffb9be;
-  --reaction-edge: #e1747e;
+  --reaction-bg: #581d27;
+  --reaction-text: #ffd0d3;
+  --reaction-edge: #88404d;
+  --reaction-icon-brightness: 1;
   --gutter: clamp(12px, 1.6vw, 24px);
 }
 
@@ -24,9 +25,10 @@
   --muted: #535353;
   --accent: #161616;
   --accent-text: #fff;
-  --reaction-bg: #ffe8e9;
-  --reaction-text: #8b1e2b;
-  --reaction-edge: #ba404d;
+  --reaction-bg: #ffe6e9;
+  --reaction-text: #8e192b;
+  --reaction-edge: #d996a0;
+  --reaction-icon-brightness: .76;
 }
 
 * { box-sizing: border-box; }
@@ -159,6 +161,10 @@ input::placeholder { color: var(--muted); }
   color: var(--reaction-text);
 }
 .card-reaction-icon { filter: grayscale(1); }
+/* Tint the emoji artwork itself and keep its shading. */
+.card-reaction[aria-pressed="true"] .card-reaction-icon {
+  filter: grayscale(1) contrast(.4) sepia(1) saturate(8) hue-rotate(308deg) brightness(var(--reaction-icon-brightness));
+}
 .card-reaction-count { font-variant-numeric: tabular-nums; }
 .lookup-card a { font-weight: 600; font-size: .85rem; }
 .lookup-card {
