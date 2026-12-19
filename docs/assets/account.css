@@ -9,6 +9,12 @@
   font-size: .875rem;
 }
 .account-dialog { width: min(28rem, calc(100% - 24px)); }
+.account-dialog-admin {
+  margin-block: min(8vh, 3rem) auto;
+  max-block-size: calc(100% - min(16vh, 6rem));
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
 .account-dialog .account-form,
 .account-dialog .account-grant,
 .account-dialog .account-member,

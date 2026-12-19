@@ -61,6 +61,7 @@ export function mountAccount(board, onViewChange) {
     member.hidden = !board.account;
     form.hidden = oauth.hidden = Boolean(board.account);
     const adminView = isAdminView();
+    dialog.classList.toggle('account-dialog-admin', adminView);
     grant.hidden = roster.hidden = enterMemberView.hidden = !adminView;
     grant.reset();
     if (board.account) {
