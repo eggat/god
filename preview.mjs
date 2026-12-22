@@ -94,6 +94,7 @@ const files = new Map([
   ['/', ['index.html', 'text/html']],
   ['/index.html', ['index.html', 'text/html']],
   ['/site.webmanifest', ['site.webmanifest', 'application/manifest+json']],
+  ['/sitemap.xml', ['sitemap.xml', 'application/xml']],
   ['/assets/styles.css', ['assets/styles.css', 'text/css']],
   ['/assets/account.css', ['assets/account.css', 'text/css']],
   ['/assets/favicon.svg', ['assets/favicon.svg', 'image/svg+xml']],
