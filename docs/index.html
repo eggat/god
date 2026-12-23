@@ -1,28 +1,40 @@
 <!doctype html>
-<html lang="zh-Hant" data-theme="dark">
+<html lang="zh-Hant" data-theme="dark" itemscope itemtype="https://schema.org/WebPage" itemid="https://eggat.github.io/god/">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; script-src 'self' 'sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7'; style-src 'self'; font-src 'self'; manifest-src 'self'; img-src 'self' https://*.nhentai.net https://*.qy0.ru https://*.18comic.vip https://embed.pixiv.net; connect-src 'self' https://vtfukpggmzmbigvewagn.supabase.co wss://vtfukpggmzmbigvewagn.supabase.co; form-action 'none'; object-src 'none'; require-trusted-types-for 'script'; trusted-types 'none'">
   <meta name="color-scheme" content="dark light">
-  <meta name="description" content="Heavenbound 是繁體中文的作品車號查詢與車友推薦網站。輸入車號即可查看作品標題、縮圖和來源連結，也能瀏覽車友的公開推薦。">
-  <link rel="canonical" href="https://eggat.github.io/god/">
+  <meta name="description" itemprop="description" content="Heavenbound 提供繁體中文的作品車號查詢與車友推薦，支援 N 站 nhentai、W 站 Wnacg、JM 與 Pixiv。輸入車號查看作品標題、縮圖與來源連結，或依最多讚、最新推薦探索作品。公開推薦免登入瀏覽。">
+  <meta itemprop="inLanguage" content="zh-Hant">
+  <link rel="canonical" itemprop="url" href="https://eggat.github.io/god/">
   <meta name="google-site-verification" content="o1Y3GTlDYM82rS0vbTrABeL4fIgrjjnzvTVPOfcS81Q">
-  <title lang="en">Heavenbound | Artwork Code Lookup &amp; Community Picks</title>
+  <title lang="en" itemprop="name">Heavenbound | Artwork Code Lookup &amp; Community Picks</title>
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Heavenbound">
+  <meta property="og:title" content="Heavenbound | Artwork Code Lookup &amp; Community Picks">
+  <meta property="og:description" content="繁體中文的作品車號查詢與車友推薦，支援 N、W、JM 與 Pixiv。輸入車號查看作品資訊，依最多讚或最新推薦探索作品。">
+  <meta property="og:url" content="https://eggat.github.io/god/">
+  <meta property="og:locale" content="zh_TW">
+  <meta property="og:image" content="https://eggat.github.io/god/assets/home-icon-512.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="512">
+  <meta property="og:image:height" content="512">
+  <meta property="og:image:alt" content="Heavenbound 黑白藝術字 H 標誌">
   <link id="site-icon" rel="icon" href="./assets/favicon-dark.svg?v=20261218-1"
     data-light-href="./assets/favicon.svg?v=20261218-2" type="image/svg+xml" sizes="any">
   <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png" sizes="180x180">
   <link rel="manifest" href="./site.webmanifest">
-  <link rel="stylesheet" href="./assets/styles.css?v=20261218-13">
+  <link rel="stylesheet" href="./assets/styles.css?v=20261223-1">
   <link rel="stylesheet" href="./assets/account.css?v=20261218-7">
   <script src="./assets/theme.js?v=20261218-2"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
   <script type="module" src="./assets/app.mjs?v=20261218-32"></script>
 </head>
 <body>
-  <header class="site-header">
-    <a class="brand" href="./" lang="en">Heaven<span class="brand-ending">bound</span></a>
+  <header class="site-header" itemprop="isPartOf" itemscope itemtype="https://schema.org/WebSite" itemid="https://eggat.github.io/god/#website">
+    <h1 class="brand-heading" itemprop="name"><a class="brand" itemprop="url" href="./" lang="en">Heaven<span class="brand-ending">bound</span></a></h1>
     <div class="header-actions">
       <button id="account" class="secondary" type="button" hidden>登入</button>
       <select id="demo-account" aria-label="本機測試帳號" hidden>
@@ -40,7 +52,9 @@
   </div>
   <main>
     <section class="search-section" aria-labelledby="lookup-title">
-      <h1 id="lookup-title">車號查詢</h1>
+      <h2 id="lookup-title">車號查詢</h2>
+      <p class="lookup-intro">Heavenbound 是繁體中文的作品車號查詢與車友推薦網站，支援 N、W、JM 與 Pixiv。輸入車號查看作品資訊，或從車友推薦探索熱門作品。</p>
+      <noscript><p class="form-status">車號查詢與車友推薦需要啟用 JavaScript。啟用後即可使用查詢、登入與投票功能。</p></noscript>
       <form id="lookup" class="lookup">
         <label class="code-input" for="lookup-code">
           <span class="sr-only">車號</span>
@@ -76,6 +90,21 @@
       <p id="board-status" class="board-status" role="status"></p>
       <div id="cards" class="cards"></div>
       <button id="more" class="secondary more" type="button" hidden>載入更多</button>
+    </section>
+    <section class="site-help" aria-labelledby="help-title">
+      <h2 id="help-title">使用說明</h2>
+      <details>
+        <summary>Heavenbound 支援哪些作品車號？</summary>
+        <p>支援 N 站 nhentai、W 站 Wnacg、JM 與 Pixiv 的作品車號。可在號碼前加上 N、W、JM 或 P 指定平台，也能從查詢平台選單手動選擇。自動判斷時，六位以內的號碼查詢 N 站，七位查詢 JM，八位以上查詢 Pixiv。W 站請加上 W 前綴或手動選擇。</p>
+      </details>
+      <details>
+        <summary>瀏覽推薦與新增推薦需要登入嗎？</summary>
+        <p>查詢車號與瀏覽公開推薦都不需要登入。推薦區可以依「最多讚」或「最新推薦」排序，也能篩選平台。新增推薦、按讚或不推薦時，請使用站內帳號或 GitHub 登入。再次按下已選取的投票按鈕即可取消。</p>
+      </details>
+      <details>
+        <summary>作品標題或縮圖無法顯示時怎麼辦？</summary>
+        <p>作品資訊與縮圖取自來源平台。來源暫時無法回應或要求驗證時，標題或縮圖可能無法顯示。你仍可透過作品連結前往對應網站，稍後再回來查詢。推薦卡片的標題可以點開查看完整名稱。</p>
+      </details>
     </section>
   </main>
   <dialog id="add-dialog" aria-labelledby="dialog-title">

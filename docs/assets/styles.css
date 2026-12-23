@@ -71,6 +71,7 @@ button:disabled { opacity: .65; cursor: default; }
   gap: 8px;
 }
 .header-actions { margin-inline-start: auto; }
+.brand-heading { line-height: 1; }
 .brand {
   position: relative;
   display: inline-block;
@@ -93,7 +94,12 @@ button:disabled { opacity: .65; cursor: default; }
 }
 main { padding: 0 var(--gutter) 24px; }
 .search-section { padding: 22px 0; border-bottom: 1px solid var(--edge); }
+.lookup-intro { margin-top: 6px; color: var(--muted); font-size: .875rem; }
 .community { padding-top: 20px; }
+.site-help { margin-top: 28px; padding-top: 18px; border-top: 1px solid var(--edge); }
+.site-help details { padding-block: 12px; border-bottom: 1px solid var(--edge); }
+.site-help summary { cursor: pointer; }
+.site-help p { max-inline-size: 72ch; margin-top: 8px; color: var(--muted); font-size: .875rem; }
 .lookup { display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: 8px; margin-top: 12px; }
 .code-input { min-width: 0; display: flex; position: relative; align-items: center; }
 .code-input input { width: 100%; padding-inline-start: 36px; }
